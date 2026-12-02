@@ -4,14 +4,50 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>KINETIC</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120' aria-hidden='true'%3E%3Cdefs%3E%3ClinearGradient id='kg' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%239ffaff'/%3E%3Cstop offset='.55' stop-color='%2346f0ff'/%3E%3Cstop offset='1' stop-color='%23ff3cac'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M60 4 108 32v56L60 116 12 88V32Z' fill='rgba(6,12,22,.85)' stroke='url(%23kg)' stroke-width='3'/%3E%3Cpath d='M60 14 99 37v46L60 106 21 83V37Z' fill='none' stroke='rgba(70,240,255,.25)' stroke-width='1'/%3E%3Cpath d='M40 30h12v60H40Z' fill='url(%23kg)'/%3E%3Cpath d='M56 60 82 30h15L71 60l26 30H82Z' fill='url(%23kg)'/%3E%3Cpath d='M20 52h14M14 60h20M20 68h14' stroke='%23ff3cac' stroke-width='3' stroke-linecap='round' opacity='.9'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#04060b">
+<meta name="description" content="KINETIC — a superhero sandbox: five heroes, one living city.">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&display=swap">
 <style>
 :root{
   --tk:#46f0ff; --tk2:#9ffaff; --mag:#ff3cac; --heat:#ffb21f; --hot:#ff3b4f; --ok:#6dffb0;
   --ink:#e8f3ff; --dim:#8ea3b8; --faint:#4d5d70; --panel:rgba(6,9,16,.74); --line:rgba(120,220,255,.22);
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
   --sans:"Inter","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+  --disp:"Chakra Petch",ui-monospace,Menlo,Consolas,monospace;
 }
+/* ---------------- brand ---------------- */
+.emblem{width:76px;height:76px;filter:drop-shadow(0 0 14px rgba(70,240,255,.55)) drop-shadow(0 0 40px rgba(255,60,172,.25))}
+#brand{display:flex;align-items:center;gap:22px}
+#logo{font-family:var(--disp)!important;font-weight:700!important;letter-spacing:.14em!important;background:linear-gradient(100deg,#fff 10%,#9ffaff 45%,#46f0ff 70%,#ff3cac 100%);-webkit-background-clip:text;background-clip:text;color:transparent!important;text-shadow:none!important;filter:drop-shadow(0 0 22px rgba(70,240,255,.45))}
+#logo span{color:transparent!important}
+#tag{font-family:var(--disp)!important;letter-spacing:.42em!important;color:#9fb6cc!important}
+#menu button{font-family:var(--disp);font-weight:600;letter-spacing:.12em;position:relative;transition:transform .15s,background .15s,border-color .15s;clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px))}
+#menu button:hover{transform:translateX(6px)}
+#menu button::after{content:'›';position:absolute;right:14px;opacity:.5;transition:opacity .15s,right .15s}
+#menu button:hover::after{opacity:1;right:10px}
+#logo{font-size:clamp(40px,6.4vw,84px)!important}
+#title>div:last-child{max-height:100%;overflow:auto;padding-block:20px}
+#menu{display:grid!important;grid-template-columns:1fr 1fr;width:min(460px,86vw)!important;gap:7px!important}
+#menu button{padding:10px 14px!important;font-size:12px}
+#menu button.primary{grid-column:1 / -1;font-size:14px;padding:13px 16px!important}
+#tag{margin:10px 0 22px!important}
+@media (max-height:760px){#titlefoot{display:none}}
+#titlefoot{position:fixed;left:7vw;bottom:22px;font-family:var(--disp);font-size:11px;letter-spacing:.28em;color:#6d8296}
+#titlefoot b{color:var(--tk);font-weight:600}
+#loading .emblem{width:110px;height:110px;animation:kpulse 1.8s ease-in-out infinite;margin-bottom:18px}
+#loading>div:first-of-type{font-family:var(--disp);font-weight:700;font-size:26px;letter-spacing:.5em;padding-left:.5em}
+@keyframes kpulse{50%{transform:scale(1.06);filter:drop-shadow(0 0 26px rgba(70,240,255,.8)) drop-shadow(0 0 50px rgba(255,60,172,.35))}}
+@media (prefers-reduced-motion:reduce){#loading .emblem{animation:none}#menu button{transition:none}}
+.screen h2{font-family:var(--disp)!important;font-weight:700}
+.screen .panel{backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);clip-path:polygon(0 0,calc(100% - 18px) 0,100% 18px,100% 100%,18px 100%,0 calc(100% - 18px))}
+/* HUD polish: glass panels, a display face for numbers and labels */
+#hud .panel,#vitals,#heatbox,#scorebox,#minimap,#slots>div{backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#vitals,#scorebox,#heatbox,#slots,#banner,#hint,#toast,.toast{font-family:var(--disp)}
+#hudmark{position:fixed;right:18px;bottom:14px;z-index:9;display:flex;align-items:center;gap:8px;font-family:var(--disp);font-size:10px;letter-spacing:.32em;color:rgba(160,230,255,.45);pointer-events:none}
+#hudmark svg{width:20px;height:20px;filter:none}
+#hud.off~#hudmark,body.coop #hudmark,body.solo #hudmark{display:none}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:#04060b;color:var(--ink);font-family:var(--sans);user-select:none;-webkit-user-select:none}
 #view{position:fixed;inset:0}
@@ -259,9 +295,9 @@ label.opt{display:flex;justify-content:space-between;align-items:center;gap:20px
   <div id="ticker"><div class="tag">MRA&nbsp;NEWS</div><div class="run" id="tickrun"></div></div>
 </div>
 
-<div id="title" class="screen hidden">
+<div id="title" class="screen hidden"><div id="titlefoot"><b>v2.0</b> · FIVE HEROES · ONE LIVING CITY · WASD MOVE · MOUSE AIM · H HELP</div>
   <div>
-    <div id="logo">KINE<span>T</span>IC</div>
+    <div id="brand"><svg class="emblem" viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="kg3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9ffaff"/><stop offset=".55" stop-color="#46f0ff"/><stop offset="1" stop-color="#ff3cac"/></linearGradient></defs><path d="M60 4 108 32v56L60 116 12 88V32Z" fill="rgba(6,12,22,.85)" stroke="url(#kg3)" stroke-width="3"/><path d="M60 14 99 37v46L60 106 21 83V37Z" fill="none" stroke="rgba(70,240,255,.25)" stroke-width="1"/><path d="M40 30h12v60H40Z" fill="url(#kg3)"/><path d="M56 60 82 30h15L71 60l26 30H82Z" fill="url(#kg3)"/><path d="M20 52h14M14 60h20M20 68h14" stroke="#ff3cac" stroke-width="3" stroke-linecap="round" opacity=".9"/></svg><div id="logo">KINE<span>T</span>IC</div></div>
     <div id="tag">ONE MIND · ONE CITY · NO LIMIT</div>
     <div id="menu">
       <button class="primary" id="b-career">CAREER · FREE ROAM</button>
@@ -300,7 +336,8 @@ label.opt{display:flex;justify-content:space-between;align-items:center;gap:20px
 <div id="debug" class="hidden"></div>
 <div id="wheel" class="hidden"></div>
 <div id="board" class="hidden"></div>
-<div id="loading"><div>KINETIC</div><div class="b"><i id="loadbar"></i></div><div id="loadmsg" style="font-size:11px;margin-top:10px;color:var(--dim);letter-spacing:.2em">LOADING</div><div class="e" id="loaderr"></div></div>
+<div id="hudmark"><svg class="emblem m" viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="kg2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9ffaff"/><stop offset=".55" stop-color="#46f0ff"/><stop offset="1" stop-color="#ff3cac"/></linearGradient></defs><path d="M60 4 108 32v56L60 116 12 88V32Z" fill="rgba(6,12,22,.85)" stroke="url(#kg2)" stroke-width="3"/><path d="M60 14 99 37v46L60 106 21 83V37Z" fill="none" stroke="rgba(70,240,255,.25)" stroke-width="1"/><path d="M40 30h12v60H40Z" fill="url(#kg2)"/><path d="M56 60 82 30h15L71 60l26 30H82Z" fill="url(#kg2)"/><path d="M20 52h14M14 60h20M20 68h14" stroke="#ff3cac" stroke-width="3" stroke-linecap="round" opacity=".9"/></svg>KINETIC</div>
+<div id="loading"><svg class="emblem" viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="kg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9ffaff"/><stop offset=".55" stop-color="#46f0ff"/><stop offset="1" stop-color="#ff3cac"/></linearGradient></defs><path d="M60 4 108 32v56L60 116 12 88V32Z" fill="rgba(6,12,22,.85)" stroke="url(#kg)" stroke-width="3"/><path d="M60 14 99 37v46L60 106 21 83V37Z" fill="none" stroke="rgba(70,240,255,.25)" stroke-width="1"/><path d="M40 30h12v60H40Z" fill="url(#kg)"/><path d="M56 60 82 30h15L71 60l26 30H82Z" fill="url(#kg)"/><path d="M20 52h14M14 60h20M20 68h14" stroke="#ff3cac" stroke-width="3" stroke-linecap="round" opacity=".9"/></svg><div>KINETIC</div><div class="b"><i id="loadbar"></i></div><div id="loadmsg" style="font-size:11px;margin-top:10px;color:var(--dim);letter-spacing:.2em">LOADING</div><div class="e" id="loaderr"></div></div>
 
 <script type="module">
 /* =====================================================================================
