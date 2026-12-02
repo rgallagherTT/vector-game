@@ -3438,6 +3438,7 @@ const Player = {
   spend(n) { n *= this.costMul(); if (this.mind < n) { Hud.flashMind(); return false; } this.mind -= n; return true; },
   hurt(d, from, cause) {
     if (typeof Sovereign !== 'undefined' && Sovereign.onHurt(d, from)) return;
+    if (G.hero === 'shift' && typeof Cortex !== 'undefined') d *= Cortex.armour();
     if (this.detained || G.mode !== 'play' || G.god) return;
     if (this.iframes > 0 || (this.dodgeT > 0)) return;
     if (G.hero === 'speed' && Speed.phasing) return;
@@ -7853,15 +7854,18 @@ const Shift = {
     const camF = V3(-Math.sin(P.yaw), 0, -Math.cos(P.yaw)), camR = V3(Math.cos(P.yaw), 0, -Math.sin(P.yaw));
     const wish = V3().addScaledVector(camF, my).addScaledVector(camR, mx);
     const indoor = this.inCell;
-    let speed = F.kind === 'human' || F.kind === 'disguise' ? (Input.down('sprint') ? 7.2 : 4.2) : F.kind === 'object' ? 1.1 : (F.fly && indoor ? 3.5 : F.speed * (this.form === 'cat' ? 1 + Prog.level('cat') * 0.12 : F.fly ? 1 + Prog.level('wings') * 0.1 : 1));
+    const CX = typeof Cortex !== 'undefined' ? Cortex.S : null; if (CX && (P.grounded || F.kind === 'object' || F.fly || F.swim)) CX.fly = false;
+    let speed = (F.kind === 'human' || F.kind === 'disguise') && CX && CX.fly ? (Input.down('sprint') ? 46 : 24) : F.kind === 'human' || F.kind === 'disguise' ? (Input.down('sprint') ? 13 : 7.5) : F.kind === 'object' ? 1.1 : (F.fly && indoor ? 3.5 : F.speed * (this.form === 'cat' ? 1 + Prog.level('cat') * 0.12 : F.fly ? 1 + Prog.level('wings') * 0.1 : 1));
     if (F.swim && !(P.pos.z > CONFIG.city.quayZ + 0.3)) { this.setForm('human'); return; }
-    const target = wish.multiplyScalar(speed); const acc = F.kind === 'object' ? 6 : 30;
+    const target = wish.multiplyScalar(speed); const acc = F.kind === 'object' ? 6 : CX && CX.fly ? 12 : 30;
     P.vel.x = damp(P.vel.x, target.x, acc * 0.3, dt); P.vel.z = damp(P.vel.z, target.z, acc * 0.3, dt);
     let wantY;
     if (F.fly) { let vy = 0; if (Input.down('jump')) vy += 6; if (Input.down('dodge')) vy -= 6; if (this.form === 'moth') { const near = this.nearestLight(); if (near && near.d < 7) { P.vel.x += (near.p.x - P.pos.x) * dt * 1.6; P.vel.z += (near.p.z - P.pos.z) * dt * 1.6; vy += (near.p.y - P.pos.y) * 1.2; } } P.vel.y = damp(P.vel.y, vy, 4, dt); wantY = P.vel.y * dt; }
     else if (F.swim) { P.vel.y = 0; wantY = 0; }
+    else if (CX && CX.fly) { const up = (Input.keys.Space ? 1 : 0) - (Input.keys.ControlLeft || Input.keys.KeyC ? 1 : 0); P.vel.y = damp(P.vel.y, up * 22, 9, dt); wantY = P.vel.y * dt; if (Math.random() < 0.5) FX.glow(P.pos.clone().add(V3(0, 0.4, 0)), 0.5, 1.2, 0.8, 2.4, 0.08); }
     else {
-      if (P.grounded) { P.vel.y = Math.max(P.vel.y, -1); if (Input.tap('jump') && F.kind !== 'object' && !Cortex.busy) { P.vel.y = F.jump ? F.jump * (this.form === 'cat' ? 1 + Prog.level('cat') * 0.1 : 1) : 7; P.grounded = false; } }
+      if (P.grounded) { P.vel.y = Math.max(P.vel.y, -1); if (Input.tap('jump') && F.kind !== 'object' && !Cortex.busy) { P.vel.y = F.jump ? F.jump * (this.form === 'cat' ? 1 + Prog.level('cat') * 0.1 : 1) : 10.5; P.grounded = false; } }
+      else if (CX && (F.kind === 'human' || F.kind === 'disguise') && Input.tap('jump') && !Cortex.busy) { CX.fly = true; Toast.show('<b>PSYCHIC FLIGHT</b> · SPACE up · CTRL down · SHIFT boost · land to stop'); }
       P.vel.y += -24 * dt; wantY = P.vel.y * dt;
     }
     const want = { x: P.vel.x * dt, y: wantY, z: P.vel.z * dt };
@@ -8030,7 +8034,7 @@ const Shift = {
     if (typeof Cortex !== 'undefined' && Cortex.busy && !this.wheelOpen) return;
     const el = $('wheel');
     if (Input.keys.KeyQ && !this.wheelOpen && !this.shifting) { this.wheelOpen = true; this.wheelV.set(0, 0, 0); el.classList.remove('hidden'); }
-    for (let i = 1; i <= 9; i++) if (Input.pressedKey('Digit' + i) && this.library[i - 1]) this.beginShift(this.library[i - 1]);
+    if (Input.keys.KeyQ) for (let i = 1; i <= 9; i++) if (Input.pressedKey('Digit' + i) && this.library[i - 1]) this.beginShift(this.library[i - 1]);
     if (!this.wheelOpen) return;
     this.wheelV.x += Input.mouse.dx; this.wheelV.y += Input.mouse.dy; const L = Math.hypot(this.wheelV.x, this.wheelV.y); if (L > 120) { this.wheelV.x *= 120 / L; this.wheelV.y *= 120 / L; }
     const n = this.library.length; const ang = Math.atan2(this.wheelV.x, -this.wheelV.y); const sel = L > 25 ? ((Math.round(ang / TAU * n) % n) + n) % n : -1; this.wheelSel = sel;
@@ -10401,7 +10405,7 @@ const Mobile = (() => {
   const SETS = {
     kinetic: [['LIFT', 'm0', 'big'], ['DROP', 'm2'], ['JUMP', 'Space', 'big'], ['PUSH', 'KeyQ'], ['CATCH', 'KeyE'], ['DODGE', 'ControlLeft'], ['SPRINT', 'ShiftLeft'], ['1', 'Digit1'], ['2', 'Digit2'], ['3', 'Digit3'], ['4', 'Digit4'], ['FIRE', 'KeyF'], ['BARRIER', 'KeyX']],
     speed: [['BLITZ', 'm0', 'big'], ['FLICK', 'm2'], ['JUMP', 'Space', 'big'], ['DISARM', 'KeyE'], ['PHASE', 'KeyQ'], ['DODGE', 'ControlLeft'], ['SPRINT', 'ShiftLeft'], ['WHIRL', 'Digit2'], ['SONIC', 'Digit3'], ['RELAY', 'Digit4'], ['OVERDR', 'KeyR'], ['BOOTH', 'KeyF']],
-    shift: [['LANCE', 'm0', 'big'], ['DOMINATE', 'm2', 'big'], ['JUMP', 'Space', 'big'], ['READ', 'KeyF'], ['COPY ID', 'KeyE'], ['PROJECT', 'KeyQ'], ['LET GO', 'KeyR'], ['SUGGEST', 'KeyG'], ['WIPE', 'KeyX'], ['ASTRAL', 'KeyV'], ['SWAP', 'KeyZ'], ['OVERMIND', 'KeyU'], ['BOARD', 'KeyB']],
+    shift: [['LANCE', 'm0', 'big'], ['DOMINATE', 'm2', 'big'], ['JUMP', 'Space', 'big'], ['READ', 'KeyF'], ['COPY ID', 'KeyE'], ['PROJECT', 'KeyQ'], ['LET GO', 'KeyR'], ['SHIELD', 'Digit2'], ['STORM', 'Digit3'], ['CRUSH', 'Digit4'], ['SUGGEST', 'KeyG'], ['WIPE', 'KeyX'], ['ASTRAL', 'KeyV'], ['SWAP', 'KeyZ'], ['OVERMIND', 'KeyU'], ['BOARD', 'KeyB']],
     nano: [['STRIKE', 'm0', 'big'], ['GUARD', 'm2', 'big'], ['JUMP / WINGS', 'Space', 'big'], ['HARVEST', 'KeyE'], ['CONSTRUCT', 'KeyQ'], ['BLADE', 'Digit1'], ['HAMMER', 'Digit2'], ['SHIELD', 'Digit3'], ['WHIP', 'Digit4'], ['CANNON', 'Digit5'], ['SWARM', 'KeyF'], ['ASSIMILATE', 'KeyG'], ['DECOYS', 'KeyC'], ['REBUILD', 'KeyR'], ['COLOSSUS', 'KeyU'], ['STRIDE', 'ShiftLeft']],
     thread: [['SWING', 'm2', 'big'], ['BLADE', 'm0', 'big'], ['JUMP / REEL', 'Space', 'big'], ['ZIP', 'KeyQ'], ['SNARE', 'KeyE'], ['TETHER', 'KeyR'], ['FOCUS', 'KeyF'], ['DODGE', 'ControlLeft'], ['CROUCH', 'KeyC'], ['BARRIER', 'KeyX'], ['SHURIKEN', 'Digit1'], ['SMOKE', 'Digit2'], ['TRIP', 'Digit3'], ['STORM', 'Digit4'], ['LINE', 'KeyZ'], ['SLING', 'KeyG']],
   };
@@ -12100,8 +12104,8 @@ const CX_THOUGHTS = {
   guard: ['Twelve more minutes till break.', 'Who keeps leaving the side door open?', 'Same route, same faces.', 'The vault cycles every minute. Thank god.'],
 };
 const Cortex = (() => {
-  const S = { will: 150, free: false, thralls: [], cur: null, astral: null, readT: 0, readTgt: null, psi: 0, lanceCd: 0, wipeCd: 0, omCd: 0, om: 0, duel: null };
-  const maxWill = () => 150 + Prog.level('will') * 30;
+  const S = { will: 250, fly: false, shieldT: 0, cd: {}, free: false, thralls: [], cur: null, astral: null, readT: 0, readTgt: null, psi: 0, lanceCd: 0, wipeCd: 0, omCd: 0, om: 0, duel: null };
+  const maxWill = () => 250 + Prog.level('will') * 40;
   const on = () => G.hero === 'shift' && G.mode === 'play';
   const isNull = u => !!(u.nullField || u.type === 'containment' || u.walker || (u.gang === 'vantablack' && (u.uid % 4 === 0)));
   // ---------- aiming at a mind ----------
@@ -12175,20 +12179,21 @@ const Cortex = (() => {
   }
   // ---------- mind lance ----------
   function lance() {
-    if (S.lanceCd > 0 || S.will < 10) return; const m = aimed(32, 0.985); S.lanceCd = 0.45;
-    const from = Player.pos.clone().add(V3(0, 1.6, 0)); if (!m) { Toast.show('NO MIND IN SIGHT'); return; }
-    S.will -= 10; const to = V3(m.pos.x, m.pos.y + 1.6, m.pos.z); tracer(from, to, '#c8a8ff'); FX.glow(to.clone(), 1.4, 1.6, 1.0, 2.6, 0.12); Audio.ui(0.7);
+    if (S.lanceCd > 0 || S.will < 4) return; let m = aimed(40, 0.97); S.lanceCd = 0.22;
+    if (!m) { const f = V3(-Math.sin(Player.yaw), 0, -Math.cos(Player.yaw)); const u = Units.list.filter(o => o.alive && !o.ko && !o.thrall && (o.gang || o.villain || (o.cape && o.cape.hostile)) && o.pos.distanceTo(Player.pos) < 35 && V3().subVectors(o.pos, Player.pos).setY(0).normalize().dot(f) > 0.5).sort((a, b) => a.pos.distanceTo(Player.pos) - b.pos.distanceTo(Player.pos))[0]; if (u) m = { kind: 'unit', u, pos: u.pos }; }
+    const from = Player.pos.clone().add(V3(0, 1.6, 0)); if (!m) { tracer(from, CamRig.aimPoint.clone(), '#c8a8ff'); return; }
+    S.will -= 4; const to = V3(m.pos.x, m.pos.y + 1.6, m.pos.z); tracer(from, to, '#c8a8ff'); FX.glow(to.clone(), 1.4, 1.6, 1.0, 2.6, 0.12); Audio.ui(0.7);
     if (m.kind === 'guard') { m.g.dazed = 8; m.g.susp = Math.max(0, m.g.susp - 40); Guards.say(m.g, 'Ugh… my head…'); return; }
     const u = m.u; if (isNull(u)) { Toast.show('A NULL MIND — THE LANCE PASSES THROUGH', 'heat'); return; }
     if (u.psiHelm) { u.psiHelm--; FX.sparks(to.clone(), 16, 0.8, new THREE.Color(1.6, 1.2, 2.4)); Toast.show(u.psiHelm > 0 ? 'PSI-DAMPENER HELMET — CRACKING' : 'THE HELMET SHATTERS', 'heat'); return; }
     // ignores armour, but crowds dilute it
-    const crowd = Units.list.filter(o => o.alive && !o.ko && o.gang && o.pos.distanceTo(u.pos) < 9).length; const dmg = 52 * (1 + Prog.level('lance') * 0.2) / Math.sqrt(Math.max(1, crowd));
+    const crowd = Units.list.filter(o => o.alive && !o.ko && o.gang && o.pos.distanceTo(u.pos) < 9).length; const dmg = 80 * (1 + Prog.level('lance') * 0.2) / Math.pow(Math.max(1, crowd), 0.25);
     u.stunT = Math.max(u.stunT, 1.4); Units.hit(u, dmg, V3(0, 1.5, 0), 'psi', 0.2); if (u.gang && !u.angry) GangAI.anger(u);
   }
   // ---------- dominate + chain ----------
   function dominate() {
     const m = aimed(30, 0.985); if (!m) { Toast.show('NO MIND IN SIGHT'); return; }
-    const max = Prog.has('chain') ? 6 : 3; if (S.thralls.length >= max) { Toast.show(max === 3 ? 'THREE MINDS AT ONCE — CHAIN MIND (POWER TREE) HOLDS SIX' : 'SIX MINDS IS YOUR LIMIT', 'heat'); return; }
+    const max = true ? 6 : 3; if (S.thralls.length >= max) { Toast.show(max === 3 ? 'THREE MINDS AT ONCE — CHAIN MIND (POWER TREE) HOLDS SIX' : 'SIX MINDS IS YOUR LIMIT', 'heat'); return; }
     if (S.will < 15) { Toast.show('NOT ENOUGH WILL', 'heat'); return; }
     const t = m.kind === 'guard' ? m.g : m.u; if (t.thrall) return;
     if (m.kind === 'unit' && isNull(t)) { Toast.show('A NULL MIND — THERE IS NOTHING TO TAKE', 'heat'); return; }
@@ -12265,7 +12270,7 @@ const Cortex = (() => {
   // ---------- astral form ----------
   function astralToggle() {
     if (S.astral) { endAstral(); return; }
-    if (!Prog.has('astral')) { Toast.show('ASTRAL FORM — LOCKED (POWER TREE)', 'heat'); return; } if (S.will < 20) { Toast.show('NOT ENOUGH WILL', 'heat'); return; }
+    if (!true) { Toast.show('ASTRAL FORM — LOCKED (POWER TREE)', 'heat'); return; } if (S.will < 20) { Toast.show('NOT ENOUGH WILL', 'heat'); return; }
     const rig = makeCharacter('player', Player.palette()); rig.mesh.material = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 0.6, 2.2), transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }); scene.add(rig.mesh);
     S.astral = { pos: Player.pos.clone().add(V3(0, 0.6, 0)), rig, hp0: Player.hp }; CamRig.follow = S.astral.pos; Audio.heatUp(1); Toast.show('<b>ASTRAL FORM</b> — fly through walls · SPACE up · CTRL down · V return. Your body is undefended.', 'big');
   }
@@ -12280,7 +12285,7 @@ const Cortex = (() => {
   }
   // ---------- memory wipe, suggestion, overmind ----------
   function wipe() {
-    if (!Prog.has('wipe')) { Toast.show('MEMORY WIPE — LOCKED (POWER TREE)', 'heat'); return; } if (S.wipeCd > 0) { Toast.show('WIPE RECHARGING · ' + Math.ceil(S.wipeCd) + ' s', 'heat'); return; } if (S.will < 35) { Toast.show('NOT ENOUGH WILL', 'heat'); return; }
+    if (!true) { Toast.show('MEMORY WIPE — LOCKED (POWER TREE)', 'heat'); return; } if (S.wipeCd > 0) { Toast.show('WIPE RECHARGING · ' + Math.ceil(S.wipeCd) + ' s', 'heat'); return; } if (S.will < 35) { Toast.show('NOT ENOUGH WILL', 'heat'); return; }
     S.will -= 35; S.wipeCd = 14; const p = Player.pos; Rings.spawn(p.clone(), 18, '#c8a8ff', 0.6); Audio.heatUp(1);
     const C = Heists.cell; let n = 0;
     if (C) { for (const g of C.guards) if (g.pos.distanceTo(p) < 22) { g.susp = 0; g.knows.clear(); g.memory = null; g.look = null; g.sawMissing = false; if (g.state !== 'alarmed') g.state = 'patrol'; n++; } if (!C.alarm && n) { C.seen = false; C.wiped = true; Toast.show('THEY NEVER SAW YOU — ' + n + ' MEMORIES ERASED · CAMERAS REMEMBER WHAT THEY RECORDED', 'big'); } else if (C.alarm) Toast.show('TOO LATE — THE ALARM IS ALREADY RINGING', 'heat'); return; }
@@ -12299,11 +12304,22 @@ const Cortex = (() => {
   }
   const Hum = { o: null, g: null, start() { try { const A = Hum.ctx = Hum.ctx || new (window.AudioContext || window.webkitAudioContext)(); const o = A.createOscillator(), o2 = A.createOscillator(), g = A.createGain(); o.frequency.value = 55; o2.frequency.value = 82.5; o.type = o2.type = 'sine'; g.gain.value = 0; o.connect(g); o2.connect(g); g.connect(A.destination); o.start(); o2.start(); g.gain.linearRampToValueAtTime(0.12, A.currentTime + 1.2); Hum.o = [o, o2]; Hum.g = g; } catch (e) { } }, stop() { if (!Hum.g) return; const A = Hum.ctx; Hum.g.gain.linearRampToValueAtTime(0, A.currentTime + 1.2); const os = Hum.o; setTimeout(() => os.forEach(o => o.stop()), 1400); Hum.g = null; } };
   function overmind() {
-    if (!Prog.has('overmind')) { Toast.show('OVERMIND — LOCKED (POWER TREE)', 'heat'); return; } if (S.omCd > 0) { Toast.show('OVERMIND RECHARGING · ' + Math.ceil(S.omCd) + ' s', 'heat'); return; } if (S.will < maxWill() - 1) { Toast.show('OVERMIND NEEDS FULL WILL', 'heat'); return; }
+    if (!true) { Toast.show('OVERMIND — LOCKED (POWER TREE)', 'heat'); return; } if (S.omCd > 0) { Toast.show('OVERMIND RECHARGING · ' + Math.ceil(S.omCd) + ' s', 'heat'); return; } if (S.will < maxWill() - 1) { Toast.show('OVERMIND NEEDS FULL WILL', 'heat'); return; }
     S.will = 0; S.omCd = 60; S.om = 14; let n = 0;
     for (const u of Units.list) if (u.alive && !u.ko && u.gang && !u.thrall && !isNull(u) && u.pos.distanceTo(Player.pos) < 45) { u.mad = true; u.angry = true; u.tgt = null; n++; }
     Hud.banner('OVERMIND', n + ' MINDS TURNED ON EACH OTHER'); Rings.spawn(Player.pos.clone(), 45, '#c8a8ff', 1.2); Shake.add(0.5); Hum.start(); if (n >= 6) Challenges.flag('cxOvermind');
   }
+  // ---------- raw power: shield, psychic storm, mind crush ----------
+  const foes = r => Units.list.filter(u => u.alive && !u.ko && !u.thrall && u.type !== 'civilian' && (u.gang || u.villain || (u.cape ? (u.cape.hostile || u.cape.rogue) : !u.ally)) && u.pos.distanceTo(Player.pos) < r);
+  const ready = (k, cd, will) => { if ((S.cd[k] || 0) > 0) { Toast.show(k.toUpperCase() + ' · ' + Math.ceil(S.cd[k]) + ' s', 'heat'); return false; } if (S.will < will) { Toast.show('NOT ENOUGH WILL', 'heat'); return false; } S.cd[k] = cd; S.will -= will; return true; };
+  function psiShield() { if (!ready('shield', 14, 30)) return; S.shieldT = 8; FX.ring(Player.pos.clone().add(V3(0, 1, 0)), 2.2, new THREE.Color(1.4, 0.9, 2.6), 40); Toast.show('<b>PSI SHIELD</b> — 8 s'); }
+  function storm() { if (!ready('storm', 6, 35)) return; const p = Player.pos; Rings.spawn(p.clone(), 20, '#c8a8ff', 0.8); FX.ring(p.clone().add(V3(0, 1, 0)), 20, new THREE.Color(1.6, 0.9, 2.8), 90); Shake.add(0.45); let n = 0;
+    for (const u of foes(20)) { const d = u.pos.distanceTo(p); const k = V3().subVectors(u.pos, p).setY(0).normalize().multiplyScalar(16 - d * 0.4).add(V3(0, 9, 0)); Units.hit(u, 70 * (1 - d / 30), k, 'psi', 2.5); if (u.gang && !u.angry) GangAI.anger(u); n++; }
+    Toast.show('<b>PSYCHIC STORM</b>' + (n ? ' · ' + n + ' HIT' : '')); }
+  function crush() { if (!ready('crush', 16, 60)) return; const list = foes(28); if (!list.length) { Toast.show('NO ONE TO CRUSH'); S.cd.crush = 0; S.will += 60; return; }
+    Hud.banner('MIND CRUSH', list.length + ' LIFTED'); Shake.add(0.3); for (const u of list) { Units.hit(u, 5, V3(frnd(-1, 1), 16, frnd(-1, 1)), 'psi', 4); FX.glow(u.pos.clone().add(V3(0, 1.6, 0)), 1, 1.6, 0.9, 2.6, 0.3); if (u.gang && !u.angry) GangAI.anger(u); }
+    Timers.after(1.1, () => { Shake.add(0.6); for (const u of list) if (u.alive) Units.hit(u, 95, V3(0, -26, 0), 'slam', 3); Rings.spawn(Player.pos.clone(), 28, '#c8a8ff', 1); }); }
+  function armour() { return S.shieldT > 0 ? 0.15 : 0.5; }
   // ---------- frame ----------
   function update(rdt, dt) {
     S.lanceCd -= rdt; S.wipeCd -= rdt; S.omCd -= rdt;
@@ -12313,24 +12329,27 @@ const Cortex = (() => {
     if (!S.thralls.length) S.free = false; if (S.thralls.length && !S.cur && !S.free) { S.cur = S.thralls[0]; } if (S.free) S.cur = null; CamRig.follow = S.astral ? S.astral.pos : S.cur ? S.cur.pos : null;
     const drain = S.thralls.reduce((a, t) => a + (t.leader ? 6 : t.cape ? 2.5 : 1.2), 0) * (S.om > 0 ? 0 : 1);
     if (drain) { S.will -= drain * rdt; if (S.will <= 0) { S.will = 0; releaseAll(); Toast.show('YOUR WILL GAVE OUT — THEY\'RE FREE', 'heat'); } }
-    else if (!S.astral && !S.duel) S.will = Math.min(maxWill(), S.will + (9 + Prog.level('will') * 2) * rdt);
+    else if (!S.astral && !S.duel) S.will = Math.min(maxWill(), S.will + (24 + Prog.level('will') * 3) * rdt);
+    if (drain) S.will = Math.min(maxWill(), S.will + 10 * rdt);
     updateRead(rdt); updateAstral(rdt); updateDuel(rdt);
     if (!on() || Shift.wheelOpen) return;
     // drones and cameras see the real you
     if (Shift.form !== 'human' && !Shift.inCell) for (const d of [...Air.drones, ...Counters.drones]) if (!d.dead && d.alive !== false && d.pos && d.pos.distanceTo(Player.pos) < 22 && !Shift.burned) { Shift.burned = true; Toast.show('A DRONE SEES THROUGH YOUR PROJECTION', 'heat'); }
     if (S.duel) return;
     if (Input.tap('grab') && !S.cur) lance();
-    if (Input.tap('throw')) { if (!S.cur || Prog.has('chain')) dominate(); }
+    if (Input.tap('throw')) { if (!S.cur || true) dominate(); }
     if (Input.pressedKey('KeyZ') && S.thralls.length) { const order = [...S.thralls, null]; const i = S.free ? S.thralls.length : Math.max(0, S.thralls.indexOf(S.cur)); const nx = order[(i + 1) % order.length]; if (!nx) { S.free = true; S.cur = null; Toast.show('BACK IN YOUR OWN BODY — YOUR ' + S.thralls.length + ' MIND' + (S.thralls.length > 1 ? 'S FIGHT' : ' FIGHTS') + ' ON THEIR OWN · Z TO JUMP BACK IN'); } else { S.free = false; S.cur = nx; Toast.show('NOW CONTROLLING <b>' + (nx.cape ? nx.cape.name : (nx.name || (nx.gang ? FACTIONS[nx.gang].short + ' ' + nx.type : nx.type)).toString().toUpperCase()) + '</b> · ' + (S.thralls.indexOf(nx) + 1) + '/' + S.thralls.length); } }
     if (Input.pressedKey('Digit1') && S.thralls.length) { S.free = !S.free; if (S.free) { S.cur = null; Toast.show('ALL MINDS ON AUTOPILOT — YOU\'RE IN YOUR OWN BODY'); } else { S.cur = S.thralls[0]; Toast.show('BACK IN CONTROL'); } }
     if (Input.pressedKey('KeyR') && (S.thralls.length || S.astral)) { releaseAll(); endAstral(); Input.keys.KeyR = false; }
     if (Input.pressedKey('KeyV')) astralToggle();
+    for (const k in S.cd) S.cd[k] -= rdt; S.shieldT -= rdt;
+    if (Input.pressedKey('Digit2')) psiShield(); if (Input.pressedKey('Digit3')) storm(); if (Input.pressedKey('Digit4')) crush();
     if (Input.pressedKey('KeyX')) wipe();
     if (Input.pressedKey('KeyU')) overmind();
   }
   function reset() { releaseAll(); endAstral(); S.duel = null; S.will = maxWill(); if (S.om > 0) { S.om = 0; for (const u of Units.list) u.mad = false; Hum.stop(); } if (finalPass.uniforms.uPsi) finalPass.uniforms.uPsi.value = 0; S.psi = 0; CamRig.follow = null; if (orbs) orbs.forEach(o => o.visible = false); bubbles.forEach(b => b.style.display = 'none'); }
   function dom() { const css = document.createElement('style'); css.textContent = `.cxthought{position:fixed;transform:translate(-50%,-100%);z-index:14;max-width:240px;padding:6px 10px;border-radius:14px;background:rgba(30,20,60,.78);border:1px solid rgba(200,168,255,.55);color:#efe6ff;font:italic 600 12px var(--sans,sans-serif);pointer-events:none;text-align:center;box-shadow:0 0 18px rgba(169,140,255,.35)}`; document.head.appendChild(css); }
-  return { S, update, drive, driveGuard, suggestion, reset, dom, isNull, take, get busy() { return !!((S.cur && !S.free) || S.astral || S.duel); }, get will() { return S.will; }, maxWill };
+  return { S, update, drive, driveGuard, suggestion, reset, dom, isNull, take, armour, get busy() { return !!((S.cur && !S.free) || S.astral || S.duel); }, get will() { return S.will; }, maxWill };
 })();
 // Mimic's echo becomes Suggestion; the slots, keys and vitals read the telepath's state
 Shift.echo = function () { const p = CamRig.aimPoint.clone(); this.echoT = 4; Rings.spawn(p.clone().setY(0), 5, '#c8a8ff', 0.5); const C = Heists.cell; if (C) for (const g of C.guards) if (g.pos.distanceTo(p) < 14 && !C.alarm && !g.thrall) { g.state = 'investigate'; g.look = p.clone(); g.susp = Math.max(g.susp, 10); Guards.say(g, fpick(['I should check over there…', 'Something over there?', 'Better take a look.'])); } Cortex.suggestion(); };
