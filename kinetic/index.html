@@ -3617,7 +3617,7 @@ const CamRig = {
   update(dt) {
     if (G.mode === 'photo' || G.mode === 'replay') return;
     const C = CONFIG.camera; const aiming = TK.holding || TK.pulling || (Input.down('throw') && G.hero !== 'thread') || Catch.active;
-    const targetDist = (this.dMul || 1) * (aiming ? C.aimDist : C.dist) * (TK.held && TK.held.mass > 6000 ? 1.6 : TK.held && TK.held.mass > 2500 ? 1.25 : 1);
+    const targetDist = (this.dMul || 1) * (this.pinch || 1) * (aiming ? C.aimDist : C.dist) * (TK.held && TK.held.mass > 6000 ? 1.6 : TK.held && TK.held.mass > 2500 ? 1.25 : 1);
     this.dist = damp(this.dist, targetDist, 7, dt);
     this.shoulder = damp(this.shoulder, aiming ? C.aimShoulder : C.shoulder, 7, dt);
     let fovT = aiming ? C.aimFov : C.fov; if (TK.charging) fovT -= TK.charge * 6; if (Player.dodgeT > 0) fovT += 8; if (Math.sqrt(Player.speed2) > 11) fovT += 4; if (G.hero === 'speed') fovT += Speed.v * 20 - (Speed.v > 0.3 ? 4 : 0);
@@ -5890,56 +5890,113 @@ const Audio = (() => {
 })();
 // §MUSIC — synthwave that adds a heavier layer with every heat level; the Warden has its own theme
 const Music = (() => {
-  let swell = false, ctx = null, out = null, noise = null, level = 0, warden = false, next = 0, step = 0, timer = null, delay = null, dist = null, on = false;
-  const PROG = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]];     // Am F C G
-  const WPROG = [[50, 53, 57], [46, 50, 53], [43, 46, 50], [45, 49, 52]];    // Dm Bb Gm A
+  // A procedural score. It picks a mood from where you are (title, day, night, indoors) and how much
+  // trouble you're in, and composes on the fly: chord progressions, motif-based melodies, real reverb.
+  let ctx = null, out = null, noise = null, level = 0, warden = false, swell = false, on = false, timer = null;
+  let bus, rev, revIn, dly, dlyIn, dist, duck;
+  let next = 0, step = 0, sec = null, secBars = 0, prog = null, motif = null, intensity = 0;
   const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+  const MOODS = {
+    title: { bpm: 84, key: 57, progs: [[0, -4, 3, -2], [0, 3, -2, -4]], minor: true },
+    day: { bpm: 100, key: 57, progs: [[0, -4, 3, -2], [-7, -4, 0, -2], [0, 5, -4, -2], [-4, -2, 0, 0]], minor: true },
+    night: { bpm: 82, key: 52, progs: [[0, -4, -7, -2], [0, 3, -4, -2], [0, -2, -4, -5]], minor: true },
+    inside: { bpm: 76, key: 55, progs: [[0, 5, -2, 3], [0, -3, 5, -2]], minor: false },
+  };
+  // chord on a degree offset (semitones from key root): minor triad on 0 and the relative shapes, major elsewhere
+  const chordOf = (key, off, minor) => { const r = key + off; const isMin = minor ? (off === 0 || off === 5 || off === -7) : (off === -3 || off === 2); return isMin ? [r, r + 3, r + 7, r + 10] : [r, r + 4, r + 7, r + 11]; };
   function init(c, o, n) {
     ctx = c; out = o; noise = n;
-    delay = ctx.createDelay(1); delay.delayTime.value = 60 / CONFIG.music.bpm * 0.75; const fb = ctx.createGain(); fb.gain.value = 0.32; const dl = ctx.createBiquadFilter(); dl.type = 'lowpass'; dl.frequency.value = 2500; delay.connect(dl); dl.connect(fb); fb.connect(delay); dl.connect(out);
-    dist = ctx.createWaveShaper(); const curve = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = i / 512 - 1; curve[i] = Math.tanh(x * 4); } dist.curve = curve; const dg = ctx.createGain(); dg.gain.value = 0.5; dist.connect(dg); dg.connect(out);
-    next = ctx.currentTime + 0.1; on = true;
-    timer = setInterval(tick, 25);
+    bus = ctx.createGain(); bus.gain.value = 1; duck = ctx.createGain(); duck.gain.value = 1; bus.connect(duck); duck.connect(out);
+    // reverb: a synthetic hall impulse
+    rev = ctx.createConvolver(); const L = Math.floor(ctx.sampleRate * 2.8), ir = ctx.createBuffer(2, L, ctx.sampleRate); for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < L; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / L, 3.2); } rev.buffer = ir;
+    revIn = ctx.createGain(); revIn.gain.value = 1; const revOut = ctx.createGain(); revOut.gain.value = 0.42; revIn.connect(rev); rev.connect(revOut); revOut.connect(duck);
+    // tempo delay
+    dly = ctx.createDelay(2); dlyIn = ctx.createGain(); dlyIn.gain.value = 1; const fb = ctx.createGain(); fb.gain.value = 0.36; const dlf = ctx.createBiquadFilter(); dlf.type = 'lowpass'; dlf.frequency.value = 2600; dlyIn.connect(dly); dly.connect(dlf); dlf.connect(fb); fb.connect(dly); dlf.connect(revIn); const dOut = ctx.createGain(); dOut.gain.value = 0.5; dlf.connect(dOut); dOut.connect(duck);
+    dist = ctx.createWaveShaper(); const cv = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = i / 512 - 1; cv[i] = Math.tanh(x * 3.5); } dist.curve = cv; const dg = ctx.createGain(); dg.gain.value = 0.45; dist.connect(dg); dg.connect(bus);
+    next = ctx.currentTime + 0.15; on = true; timer = setInterval(tick, 25);
   }
-  function env(dest, t, dur, vol, a = 0.005) { const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); g.connect(dest); return g; }
-  function osc(type, f, t, dur, dest, vol, a, detune = 0) { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = detune; o.connect(env(dest, t, dur, vol, a)); o.start(t); o.stop(t + dur + 0.05); return o; }
-  function filt(type, f, q, dest) { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.connect(dest); return b; }
-  function kick(t, v = 1) { const o = ctx.createOscillator(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.12); o.connect(env(out, t, 0.32, 0.9 * v, 0.002)); o.start(t); o.stop(t + 0.4); }
-  function hat(t, open, v = 1) { const s = ctx.createBufferSource(); s.buffer = noise; const f = filt('highpass', 7000, 0.7, env(out, t, open ? 0.22 : 0.05, 0.14 * v, 0.001)); s.connect(f); s.start(t, Math.random()); s.stop(t + 0.3); }
-  function snare(t, v = 1) { const s = ctx.createBufferSource(); s.buffer = noise; s.connect(filt('bandpass', 1800, 0.8, env(out, t, 0.2, 0.38 * v, 0.001))); s.start(t, Math.random()); s.stop(t + 0.3); osc('triangle', 190, t, 0.12, out, 0.25, 0.002); }
-  function tom(t, f) { const o = ctx.createOscillator(); o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 0.5, t + 0.25); o.connect(env(out, t, 0.3, 0.5, 0.002)); o.start(t); o.stop(t + 0.35); }
-  function crash(t) { const s = ctx.createBufferSource(); s.buffer = noise; s.connect(filt('highpass', 4000, 0.5, env(out, t, 1.6, 0.16, 0.001))); s.start(t); s.stop(t + 1.8); }
+  // ---- instruments
+  function env(dest, t, dur, vol, a = 0.005, rel) { const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + dur + (rel || 0)); g.connect(dest); return g; }
+  function osc(type, f, t, dur, dest, vol, a, det = 0) { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = det; o.connect(env(dest, t, dur, vol, a)); o.start(t); o.stop(t + dur + 0.1); return o; }
+  function lp(f, q, dest) { const b = ctx.createBiquadFilter(); b.type = 'lowpass'; b.frequency.value = f; b.Q.value = q; b.connect(dest); return b; }
+  function send(dry, wet) { const g = ctx.createGain(); g.connect(bus); const w = ctx.createGain(); w.gain.value = wet; g.connect(w); w.connect(revIn); g.gain.value = dry; return g; }
+  function pad(notes, t, dur, vol, bright) { const dest = lp(bright, 0.7, send(1, 0.7)); for (const m of notes) { osc('sawtooth', mtof(m), t, dur, dest, vol, dur * 0.35, -9); osc('sawtooth', mtof(m), t, dur, dest, vol, dur * 0.35, 9); } }
+  function rhodes(notes, t, vol) { const dest = send(1, 0.45); for (const m of notes) { const f = mtof(m); const c = ctx.createOscillator(), md = ctx.createOscillator(), mg = ctx.createGain(); c.frequency.value = f; md.frequency.value = f * 2; mg.gain.setValueAtTime(f * 1.4, t); mg.gain.exponentialRampToValueAtTime(f * 0.05, t + 1.2); md.connect(mg); mg.connect(c.frequency); c.connect(env(dest, t, 2.2, vol, 0.004)); c.start(t); md.start(t); c.stop(t + 2.4); md.stop(t + 2.4); } }
+  function pluck(m, t, vol, toDelay) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 3; f.frequency.setValueAtTime(3800, t); f.frequency.exponentialRampToValueAtTime(500, t + 0.25); f.connect(toDelay ? dlyIn : send(1, 0.3)); if (toDelay) f.connect(send(0.8, 0.2)); osc('square', mtof(m), t, 0.3, f, vol, 0.002); osc('triangle', mtof(m + 12), t, 0.25, f, vol * 0.6, 0.002); }
+  function lead(m, t, dur, vol) { const dest = lp(2400, 1.5, send(0.9, 0.5)); const o = osc('sawtooth', mtof(m), t, dur, dest, vol, 0.03); const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 5.2; lg.gain.value = 9; lfo.connect(lg); lg.connect(o.detune); lfo.start(t + 0.15); lfo.stop(t + dur + 0.1); osc('square', mtof(m - 12), t, dur, dest, vol * 0.35, 0.03, 4); const e = ctx.createGain(); }
+  function bass(m, t, dur, vol, grit) { const dest = lp(grit ? 900 : 420, grit ? 6 : 1, grit ? dist : bus); osc('sawtooth', mtof(m), t, dur, dest, vol, 0.005); osc('sine', mtof(m), t, dur, bus, vol * 1.1, 0.005); }
+  function kick(t, v = 1) { const o = ctx.createOscillator(); o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.13); o.connect(env(bus, t, 0.36, 0.95 * v, 0.002)); o.start(t); o.stop(t + 0.45); // duck the music under the kick
+    duck.gain.cancelScheduledValues(t); duck.gain.setValueAtTime(0.62, t); duck.gain.linearRampToValueAtTime(1, t + 0.22); }
+  function nz(t, dur, type, f, q, vol, wet = 0.1) { const s = ctx.createBufferSource(); s.buffer = noise; const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; s.connect(b); b.connect(env(send(1, wet), t, dur, vol, 0.001)); s.start(t, Math.random()); s.stop(t + dur + 0.1); }
+  const hat = (t, open, v = 1) => nz(t, open ? 0.2 : 0.045, 'highpass', 7500, 0.7, 0.12 * v);
+  const snare = (t, v = 1) => { nz(t, 0.2, 'bandpass', 1900, 0.9, 0.36 * v, 0.3); osc('triangle', 185, t, 0.11, bus, 0.22 * v, 0.002); };
+  const clap = (t, v = 1) => { for (let i = 0; i < 3; i++) nz(t + i * 0.012, 0.12, 'bandpass', 1400, 1.2, 0.22 * v, 0.4); };
+  const crash = t => nz(t, 1.8, 'highpass', 4200, 0.5, 0.14, 0.5);
+  const riser = (t, dur) => { const s = ctx.createBufferSource(); s.buffer = noise; const b = ctx.createBiquadFilter(); b.type = 'bandpass'; b.Q.value = 2; b.frequency.setValueAtTime(400, t); b.frequency.exponentialRampToValueAtTime(6000, t + dur); s.connect(b); b.connect(env(send(1, 0.5), t, dur, 0.1, dur * 0.9)); s.start(t); s.stop(t + dur + 0.1); };
+  // ---- composition
+  function mood() {
+    if (warden) return 'night';
+    if (G.mode === 'title' || G.mode === 'loading' || G.mode === 'menu') return 'title';
+    if ((typeof Apt !== 'undefined' && Apt.inside) || (typeof Interiors !== 'undefined' && Interiors.inside)) return 'inside';
+    return typeof DayNight !== 'undefined' && DayNight.night > 0.5 ? 'night' : 'day';
+  }
+  function threat() {
+    let n = 0; if (typeof Units === 'undefined' || !Player.pos) return 0;
+    for (const u of Units.list) if (u.alive && !u.ko && !u.thrall && (u.angry || u.villain || (u.cape && u.cape.hostile)) && u.pos.distanceTo(Player.pos) < 45) n++;
+    return n >= 8 ? 5 : n >= 4 ? 4 : n >= 2 ? 3 : n ? 2 : 0;
+  }
+  function newSection() {
+    const id = mood(); const M = MOODS[id]; sec = { id, M }; secBars = 0; prog = fpick(M.progs);
+    // a two-bar motif of scale-step offsets and rhythm, reused with variation
+    const len = 8 + Math.floor(Math.random() * 5); motif = []; let pos = 0, deg = 0; while (pos < 32 && motif.length < len) { const dur = fpick([2, 2, 4, 4, 6, 8]); deg = clamp(deg + fpick([-2, -1, 1, 1, 2, 0, 3]), -3, 7); motif.push({ pos, dur, deg }); pos += dur; }
+  }
+  const SCALE_MIN = [0, 2, 3, 5, 7, 8, 10], SCALE_MAJ = [0, 2, 4, 5, 7, 9, 11];
+  const scaleNote = (key, deg, minor) => { const S = minor ? SCALE_MIN : SCALE_MAJ; const o = Math.floor(deg / 7), i = ((deg % 7) + 7) % 7; return key + S[i] + o * 12; };
   function tick() {
     if (!on || !ctx || ctx.state !== 'running') { if (ctx) next = Math.max(next, ctx.currentTime + 0.05); return; }
-    const spb = 60 / CONFIG.music.bpm / 4; // 16th
-    while (next < ctx.currentTime + 0.12) { play(step, next, spb); next += spb; step = (step + 1) % 256; }
+    if (!sec) newSection();
+    const spb = 60 / sec.M.bpm / 4; dly.delayTime.value = spb * 3;
+    while (next < ctx.currentTime + 0.15) { play(step, next, spb); next += spb; step++;
+      if (step % 16 === 0) { secBars++; const want = mood(); if ((want !== sec.id && secBars % 2 === 0) || secBars >= 16) newSection(); else if (secBars % 8 === 0) prog = fpick(sec.M.progs); } }
   }
   function play(s, t, spb) {
-    const L = G.mode === 'play' || G.mode === 'detained' ? level : 0; const W = warden;
-    const bar = Math.floor(s / 16) % 4, st = s % 16; const P = W ? WPROG : PROG; const ch = P[bar];
-    if (swell && st % 8 === 0) { const f = filt('lowpass', 4200, 0.5, out); for (const m of ch) { osc('sawtooth', mtof(m + 12), t, spb * 8, f, 0.05, 0.3, 6); osc('sawtooth', mtof(m + 24), t, spb * 8, f, 0.03, 0.4, -6); } if (st === 0) { kick(t, 1.3); crash(t); } }
-    // pad (every bar)
-    if (st === 0) { const f = filt('lowpass', W ? 900 : 1300 + L * 250, 0.6, out); for (const m of ch) { osc('sawtooth', mtof(m), t, spb * 16, f, 0.035, 0.5, -8); osc('sawtooth', mtof(m), t, spb * 16, f, 0.035, 0.5, 8); } if (W) osc('sine', mtof(ch[0] - 24), t, spb * 16, out, 0.25, 0.3); }
-    // bass
-    const root = ch[0] - 24;
-    if (L <= 2 && !W) { if (st % 8 === 0) osc('sine', mtof(root), t, spb * 7, out, 0.32, 0.01); }
-    else { const f = filt('lowpass', W ? 600 : 500 + L * 200, 8, L >= 5 || W ? dist : out); if (st % 2 === 0) osc('sawtooth', mtof(root + (st % 8 === 6 ? 12 : 0)), t, spb * 1.8, f, 0.2, 0.004); }
-    // arpeggio
-    if (L >= 1 && !W) { const notes = [ch[0], ch[1], ch[2], ch[1] + 12]; const n = notes[st % 4] + (L >= 5 ? 12 : 0); if (L >= 4 || st % 2 === 0) { const o = osc(L >= 3 ? 'sawtooth' : 'square', mtof(n), t, spb * 0.9, filt('lowpass', 2400, 2, delay), 0.06, 0.003); } }
-    // drums
-    if (L >= 2 || W) {
-      if (W) { if (st === 0 || st === 10) kick(t, 1.1); if (st === 8) snare(t, 1.2); if (st % 4 === 2) hat(t, false); if (st === 0 && bar === 0) crash(t); if (st % 16 === 12) osc('sawtooth', mtof(ch[0] - 12), t, spb * 3, dist, 0.25, 0.01); }
-      else {
-        if (st % 4 === 0) kick(t); if (L >= 5 && (st % 4 === 3 || st === 14)) kick(t, 0.8);
-        if (st % 4 === 2) hat(t, L >= 4); if (L >= 4 && st % 2 === 1) hat(t, false, 0.6);
-        if (L >= 3 && (st === 4 || st === 12)) snare(t);
-        if (L >= 4 && bar === 3 && st >= 12) tom(t, 220 - (st - 12) * 30);
-        if (L >= 5 && st === 0 && bar % 2 === 0) crash(t);
-        if (L >= 4 && (st === 0 || st === 3 || st === 6) && bar % 2 === 1) for (const m of ch) osc('sawtooth', mtof(m + 12), t, spb * 1.5, filt('lowpass', 3000, 1, out), 0.035, 0.003);
-      }
+    const st = s % 16, bar = secBars % 4, M = sec.M, id = sec.id; const playing = G.mode === 'play' || G.mode === 'detained';
+    if (st === 0) { const want = Math.max(playing ? level : 0, playing ? threat() : 0); intensity = want > intensity ? want : Math.max(want, intensity - 1); }
+    const I = warden ? 5 : intensity; const ch = chordOf(M.key, prog[bar], M.minor); const root = ch[0] - 24;
+    const phrase = secBars % 8; // melodies come and go in 8-bar phrases
+    // swell (big moments) keeps its own fanfare
+    if (swell && st % 8 === 0) { pad(ch.map(m => m + 12), t, spb * 8, 0.05, 4200); if (st === 0) { kick(t, 1.2); crash(t); } }
+    // harmony
+    if (st === 0) {
+      if (id === 'night' || id === 'inside') { rhodes(ch.slice(0, 4).map(m => m + 12), t, id === 'inside' ? 0.05 : 0.045); if (id === 'night') pad(ch.slice(0, 3), t, spb * 16, 0.018, 900); }
+      else pad(ch.slice(0, 3), t, spb * 16, id === 'title' ? 0.03 : 0.024, id === 'title' ? 1500 : 1100 + I * 250);
     }
+    if ((id === 'night' || id === 'inside') && st === 10 && Math.random() < 0.6) rhodes([ch[1] + 12, ch[3] + 12], t, 0.035);
+    // bass
+    if (id === 'title') { if (st === 0) bass(root, t, spb * 15, 0.16); }
+    else if (id === 'inside') { if (st % 4 === 0) bass(root + (st === 8 ? 7 : st === 12 ? 5 : 0), t, spb * 3.5, 0.15); }
+    else if (I >= 3) { if (st % 2 === 0) bass(root + (st % 8 === 6 ? 12 : 0), t, spb * 1.6, 0.17, true); }
+    else if (id === 'night') { if (st === 0 || st === 7 || st === 10) bass(root + (st === 10 ? 7 : 0), t, spb * (st === 0 ? 6 : 2.5), 0.2); }
+    else { if (st % 4 === 0 || st === 14) bass(root + (st === 14 ? 12 : 0), t, spb * (st === 14 ? 1.5 : 3.2), 0.19); }
+    // arpeggiated plucks (the day groove's heartbeat)
+    if ((id === 'day' && (phrase >= 2 || I >= 2)) || (id === 'title' && phrase >= 4) || I >= 3) { const notes = [ch[0], ch[2], ch[1] + 12, ch[2], ch[3], ch[2] + 12, ch[1] + 12, ch[2]]; const step2 = I >= 4 ? 1 : 2; if (st % step2 === 0) pluck(notes[(st / step2) % 8] + 12, t, id === 'title' ? 0.035 : 0.04, true); }
+    // melody: the motif sings in some phrases, an octave up for the second half
+    const sing = id === 'title' ? phrase >= 2 : id === 'day' ? (phrase >= 4) : id === 'night' ? (phrase === 2 || phrase === 3 || phrase >= 6) : id === 'inside' ? phrase >= 2 : false;
+    if (sing && motif) { const pos = ((secBars % 2) * 16 + st); for (const n of motif) if (n.pos === pos) { const m = scaleNote(M.key + 12, n.deg + (phrase >= 6 ? 7 : 0), M.minor); if (id === 'night' || id === 'inside') rhodes([m + 12], t, 0.05); else lead(m, t, spb * n.dur * 0.95, id === 'title' ? 0.045 : 0.04); } }
+    // drums by mood and danger
+    if (warden) { if (st === 0 || st === 10) kick(t, 1.1); if (st === 8) snare(t, 1.2); if (st % 2 === 0) hat(t, false); if (st === 0 && bar === 0) crash(t); return; }
+    if (id === 'title') { if (phrase >= 4) { if (st === 0 || st === 8) kick(t, 0.6); if (st === 12) clap(t, 0.5); } if (secBars % 8 === 7 && st === 0) riser(t, spb * 16); return; }
+    if (id === 'inside') { if (st % 4 === 2) hat(t, false, 0.5); if (st === 4 || st === 12) nz(t, 0.08, 'bandpass', 2600, 1, 0.08, 0.2); return; }
+    if (id === 'night' && I < 3) { if (st === 0 || st === 10) kick(t, 0.75); if (st === 4 || st === 12) snare(t, 0.5); if (st % 2 === 0) hat(t, false, 0.55); return; }
+    // day groove, rising with danger
+    if (st % 4 === 0) kick(t, I >= 3 ? 1 : 0.8); if (I >= 4 && (st === 3 || st === 14)) kick(t, 0.7);
+    if (st === 4 || st === 12) (I >= 3 ? snare : clap)(t, I >= 3 ? 1 : 0.7);
+    if (st % 4 === 2) hat(t, I >= 3, 0.9); if (I >= 2 && st % 2 === 1) hat(t, false, 0.45);
+    if (I >= 4 && bar === 3 && st >= 12) { const o = ctx.createOscillator(); o.frequency.setValueAtTime(240 - (st - 12) * 30, t); o.frequency.exponentialRampToValueAtTime(90, t + 0.2); o.connect(env(bus, t, 0.25, 0.45, 0.002)); o.start(t); o.stop(t + 0.3); }
+    if (st === 0 && (bar === 0 && phrase % 4 === 0 || (I >= 5 && bar % 2 === 0))) crash(t);
+    if (I >= 4 && (st === 0 || st === 3 || st === 6) && bar % 2 === 1) for (const m of ch.slice(0, 3)) osc('sawtooth', mtof(m + 12), t, spb * 1.4, lp(3200, 1, bus), 0.03, 0.003);
   }
-  return { init, setLevel(l) { level = l; }, warden(v) { warden = v; }, swell(v) { swell = v; } };
+  return { init, setLevel(l) { level = l; }, warden(v) { warden = v; }, swell(v) { swell = v; }, get mood() { return sec && sec.id; }, get intensity() { return intensity; } };
 })();
 
 // §HUD ---------------------------------------------------------------------------------
@@ -10449,13 +10506,13 @@ const Mobile = (() => {
     thread: [['BLADE', 'm0', 'big'], ['SWING', 'm2', 'big'], ['JUMP', 'Space', 'big'], ['ZIP', 'KeyQ'], ['SNARE', 'KeyE'], ['DODGE', 'ControlLeft'], ['SHURIKEN', 'Digit1'], ['TETHER', 'KeyR'], ['FOCUS', 'KeyF'], ['SMOKE', 'Digit2'], ['TRIP', 'Digit3'], ['CROUCH', 'KeyC'], ['BARRIER', 'KeyX'], ['SPRINT', 'ShiftLeft']],
   };
   const ICON = { LIFT: '✋', DROP: '⤓', JUMP: '⤒', PUSH: '⟫', CATCH: '◎', DODGE: '↯', FIRE: '✹', BARRIER: '▦', BLITZ: '⚡', FLICK: '➶', PHASE: '◌', DISARM: '✂', WHIRL: '🌀', SONIC: '◉', RELAY: '⇄', OVERDR: '⏩', BOOTH: '⌂', LANCE: '✦', DOMINATE: '🧠', STORM: '✺', CRUSH: '⬇', SHIELD: '⛨', READ: '👁', SWAP: '⇆', 'LET GO': '✕', PROJECT: '◐', 'COPY ID': '⧉', SUGGEST: '💬', WIPE: '⌫', ASTRAL: '☄', OVERMIND: '☯', AUTOPILOT: '⟳', BOARD: '▤', STRIKE: '⚔', GUARD: '⛨', CONSTRUCT: '⬡', HARVEST: '⚙', BLADE: '🗡', HAMMER: '⚒', CANNON: '◎', WHIP: '〰', SWARM: '⁂', ASSIMILATE: '⊕', DECOYS: '👥', REBUILD: '♻', COLOSSUS: '⬢', DOWN: '⤓', SWING: '⤾', ZIP: '➹', SNARE: '⌗', SHURIKEN: '✴', TETHER: '⚓', FOCUS: '◔', SMOKE: '☁', TRIP: '⌁', CROUCH: '⤵', SPRINT: '»', '1': '1', '2': '2', '3': '3', '4': '4' };
-  const CFG = Object.assign({ size: 1, sens: 1, assist: true, lefty: false, haptic: true }, Store.get('touchcfg', {}));
+  const CFG = Object.assign({ size: 1, sens: 1, assist: true, lefty: false, haptic: true, autocam: true }, Store.get('touchcfg', {}));
   const saveCfg = () => Store.set('touchcfg', CFG);
   const buzz = ms => { if (CFG.haptic && navigator.vibrate) try { navigator.vibrate(ms); } catch (e) { } };
   const press = (inp, down) => { if (inp[0] === 'm' && inp.length === 2) Input.vbtn(+inp[1], down); else Input.vkey(inp, down); };
   let root, stick, knob, ring, cluster, drawer, ctxBtn, cfgPanel, rotate, heroBuilt = null, layoutKey = '';
   let stickId = null, sx = 0, sy = 0, sprinting = false, lookId = null, lookX = 0, lookY = 0, lastLookTap = 0, aimDrag = null;
-  let lastHint = { t: '', at: -9 };
+  let lastHint = { t: '', at: -9 }, pinch = null, lookAt = -9;
   function build() {
     const css = document.createElement('style'); css.textContent = `
 #touch{position:fixed;inset:0;z-index:20;pointer-events:none;display:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -10491,6 +10548,17 @@ const Mobile = (() => {
 #touch .rotate{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:#04060bf2;color:#bff8ff;font:700 14px var(--disp,monospace);letter-spacing:.24em;pointer-events:auto;text-align:center;padding:24px}
 #touch .rotate b{font-size:54px;animation:rot 1.6s ease-in-out infinite}@keyframes rot{50%{transform:rotate(90deg)}}
 @media (orientation:portrait){#touch.on .rotate{display:flex}}
+html.touch,html.touch body{touch-action:none;overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
+@media (pointer:coarse) and (max-height:520px){
+#title{padding-left:max(18px,4vw)!important}#title>div:last-child{padding-block:8px!important}#brand{gap:12px}#brand .emblem{width:46px;height:46px}#logo{font-size:38px!important}#tag{margin:4px 0 10px!important;font-size:9px!important}
+#menu{width:min(520px,62vw)!important;gap:6px!important}#menu button{padding:9px 12px!important;font-size:11px}#menu button.primary{padding:11px 14px!important;font-size:12px}#kbal,#daily-info,#titlefoot{display:none}
+.screen .panel{min-width:0!important;width:96vw!important;max-height:92vh!important;padding:14px 16px!important}.screen h2{font-size:13px!important;margin-bottom:8px!important}
+.grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))!important;gap:7px!important}.card{padding:9px!important}.card p{font-size:11px!important}
+.screen button{min-height:38px}
+#banner{font-size:24px!important;letter-spacing:.22em!important;top:22%!important}#banner small,#banner div{font-size:11px!important}
+.toast{font-size:11px!important}#toasts{top:104px!important;right:auto!important;left:50%!important;transform:translateX(-50%);width:min(60vw,460px)!important;align-items:center!important}
+#phone{width:min(1040px,98vw)!important;height:96vh!important;border-radius:14px!important}
+}
 @media (pointer:coarse){#keys,#ticker,#slots{display:none!important}#style{top:62%!important;font-size:12px}#hint{top:calc(50% + 30px);font-size:11px}#vitals{transform:scale(.72);transform-origin:bottom left;bottom:8px!important}#heatbox{transform:scale(.72);transform-origin:top left}#scorebox{transform:scale(.62);transform-origin:top right}#minimap{display:none!important}#hudmark,#netbadge{display:none!important}}`;
     document.head.appendChild(css);
     root = document.createElement('div'); root.id = 'touch'; document.body.appendChild(root);
@@ -10516,9 +10584,9 @@ const Mobile = (() => {
     const endStick = e => { for (const t of e.changedTouches) if (t.identifier === stickId) { stickId = null; stick.style.display = 'none'; ring.style.display = ''; Input.touch.x = Input.touch.y = 0; if (sprinting) { sprinting = false; stick.classList.remove('sprint'); if (G.hero !== 'thread') Input.vkey('ShiftLeft', false); } } };
     left.addEventListener('touchend', endStick); left.addEventListener('touchcancel', endStick);
     // camera: drag to look (with a little acceleration); double-tap to dodge
-    right.addEventListener('touchstart', e => { e.preventDefault(); const t = e.changedTouches[0]; lookId = t.identifier; lookX = t.clientX; lookY = t.clientY; Audio.unlock(); const now = performance.now(); if (now - lastLookTap < 260) { tapKey('ControlLeft'); buzz(12); } lastLookTap = now; }, { passive: false });
-    right.addEventListener('touchmove', e => { e.preventDefault(); for (const t of e.changedTouches) if (t.identifier === lookId) { look(t.clientX - lookX, t.clientY - lookY); lookX = t.clientX; lookY = t.clientY; } }, { passive: false });
-    const endLook = e => { for (const t of e.changedTouches) if (t.identifier === lookId) lookId = null; };
+    right.addEventListener('touchstart', e => { e.preventDefault(); if (e.touches.length === 2) { const [a, b] = e.touches; pinch = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), z: CamRig.pinch || 1 }; lookId = null; return; } const t = e.changedTouches[0]; lookId = t.identifier; lookX = t.clientX; lookY = t.clientY; Audio.unlock(); const now = performance.now(); if (now - lastLookTap < 260) { tapKey('ControlLeft'); buzz(12); } lastLookTap = now; }, { passive: false });
+    right.addEventListener('touchmove', e => { e.preventDefault(); if (pinch && e.touches.length >= 2) { const [a, b] = e.touches; const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); CamRig.pinch = clamp(pinch.z * pinch.d / Math.max(20, d), 0.55, 2.2); return; } for (const t of e.changedTouches) if (t.identifier === lookId) { lookAt = performance.now(); look(t.clientX - lookX, t.clientY - lookY); lookX = t.clientX; lookY = t.clientY; } }, { passive: false });
+    const endLook = e => { if (e.touches.length < 2) pinch = null; for (const t of e.changedTouches) if (t.identifier === lookId) lookId = null; };
     right.addEventListener('touchend', endLook); right.addEventListener('touchcancel', endLook);
     // contextual "use" prompt: the hint line drives a big button
     const h0 = Hud.hint.bind(Hud); Hud.hint = (t, c) => { lastHint = { t: t || '', at: G.time }; h0(t, c); };
@@ -10575,6 +10643,7 @@ const Mobile = (() => {
 <div class="row">LOOK SPEED <input type="range" id="tsens" min="0.4" max="2.2" step="0.05" value="${CFG.sens}"></div>
 <div class="row">AIM ASSIST <button class="tog ${CFG.assist ? 'on' : ''}" data-t="assist">${CFG.assist ? 'ON' : 'OFF'}</button></div>
 <div class="row">LEFT-HANDED <button class="tog ${CFG.lefty ? 'on' : ''}" data-t="lefty">${CFG.lefty ? 'ON' : 'OFF'}</button></div>
+<div class="row">AUTO CAMERA <button class="tog ${CFG.autocam ? 'on' : ''}" data-t="autocam">${CFG.autocam ? 'ON' : 'OFF'}</button></div>
 <div class="row">VIBRATION <button class="tog ${CFG.haptic ? 'on' : ''}" data-t="haptic">${CFG.haptic ? 'ON' : 'OFF'}</button></div>
 <div class="row" style="justify-content:flex-end"><button class="tog on" data-close="1">DONE</button></div>`;
     cfgPanel.querySelectorAll('[data-k]').forEach(b => b.addEventListener('click', () => { CFG[b.dataset.k] = +b.dataset.v; saveCfg(); drawCfg(); layoutKey = ''; }));
@@ -10600,7 +10669,7 @@ const Mobile = (() => {
       // the use button appears only when there is something to use
       const fresh = G.time - lastHint.at < 0.3 && /^T\s*[—-]/.test(lastHint.t); ctxBtn.style.display = show && fresh ? '' : 'none';
       if (fresh) { const lbl = lastHint.t.replace(/^T\s*[—-]\s*/, '').slice(0, 26); if (ctxBtn._l !== lbl) { ctxBtn._l = lbl; ctxBtn.querySelector('span').textContent = lbl; } }
-      if (show) assist(dt || 0.016);
+      if (show) { assist(dt || 0.016); if (CFG.autocam && stickId != null && lookId == null && performance.now() - lookAt > 700 && Math.abs(Input.touch.x) > 0.25) Player.yaw -= Input.touch.x * Math.abs(Input.touch.x) * (dt || 0.016) * 1.15; }
     },
   };
 })();
@@ -14589,7 +14658,7 @@ async function boot() {
   G.mode = 'title';
   $('loading').style.display = 'none';
   Menus.showTitle();
-  window.KINETIC = { G, Player, Heat, Units, Vehicles, Air, Walker, Prog, Records, TK, Catch, Shield, Vortex, Overload, Game, City, Props, Tut, Peds, Projectiles, Speed, Hero, Mobile, Design, DayNight, Defence, Hospital, Interiors, Phone, Thread, Threads, Snare, Ninja, Courses, CitySim, Incidents, Counters, Lieutenants, Leaders, Rivals, Reputation, Career, Crimes, Contracts, Job, Apt, Phone, Beacons, GangAI, spawnGang, spawnAlly, FACTIONS, Rescue, Pacer, Hazards, Shift, Heists, Critters, Guards, CloseCall, Debug, Score, Challenges, Cosmetics, Dampen, liftCap, CONFIG, world: () => world, camera, scene, IntKit, Net, Activities, WorldPlus, Emote, Cortex, Sovereign, CamRig, Acro, Chair, Villains, Forge, Coop, Freerun, SuitHUD, GPS, Capes, Cortex: typeof Cortex !== "undefined" ? Cortex : null, RoomExtras, Bot, ChairOps, Ops, GangWar, HEROES, Input, Menus, Photo, Replay };
+  window.KINETIC = { G, Player, Heat, Units, Vehicles, Air, Walker, Prog, Records, TK, Catch, Shield, Vortex, Overload, Game, City, Props, Tut, Peds, Projectiles, Speed, Hero, Mobile, Design, DayNight, Defence, Hospital, Interiors, Phone, Thread, Threads, Snare, Ninja, Courses, CitySim, Incidents, Counters, Lieutenants, Leaders, Rivals, Reputation, Career, Crimes, Contracts, Job, Apt, Phone, Beacons, GangAI, spawnGang, spawnAlly, FACTIONS, Rescue, Pacer, Hazards, Shift, Heists, Critters, Guards, CloseCall, Debug, Score, Challenges, Cosmetics, Dampen, liftCap, CONFIG, world: () => world, camera, scene, IntKit, Net, Activities, WorldPlus, Emote, Cortex, Sovereign, CamRig, Acro, Chair, Villains, Forge, Coop, Freerun, SuitHUD, GPS, Music, Audio, Capes, Cortex: typeof Cortex !== "undefined" ? Cortex : null, RoomExtras, Bot, ChairOps, Ops, GangWar, HEROES, Input, Menus, Photo, Replay };
   if (BENCH) Game.start({});
   requestAnimationFrame(t => { lastNow = t; frame(t); });
 }
