@@ -8417,6 +8417,9 @@ const CONTRACT_T = {
   escort: { name: 'PROTECT THE WITNESS', icon: '♙', base: 1000, stars: 2, desc: c => `A witness against ${FACTIONS[c.target].name} has to walk to safety across ${c.where}. Keep them alive.` },
   stopheist: { name: 'STOP THE HEIST', icon: '⛁', base: 1200, stars: 3, desc: c => `${FACTIONS[c.target].name} are hitting a Core vault. Stop them before the van gets away.` },
   leader: { name: 'TOPPLE THE LEADER', icon: '♛', base: 4000, stars: 5, desc: c => `${FACTIONS[c.target].name} are down to a handful of blocks. ${LEADERS[c.target]} is exposed. End it.` },
+  villainhunt: { name: 'VILLAIN HUNT', icon: '☠', base: 2200, stars: 4, desc: c => `A supervillain is loose in ${c.where}. The city is out of options. You aren't.` },
+  bounty: { name: 'ROGUE BOUNTY', icon: '⌖', base: 1800, stars: 3, desc: c => `A hero has gone rogue near ${c.where}. Brightline wants it handled quietly. Take them down.` },
+  warzone: { name: 'BREAK THE GANG WAR', icon: '⚔', base: 2500, stars: 4, desc: c => `${FACTIONS[c.target].name} are about to take ${c.where} with thirty soldiers. Hack the relays. Break them.` },
   raid: { name: 'HIDEOUT RAID', icon: '⚠', base: 600, stars: 2, desc: c => `${FACTIONS[c.target].name} found your hideout. Get back there and throw them off the roof.` },
 };
 const Contracts = (() => {
@@ -8444,7 +8447,7 @@ const Contracts = (() => {
   }
   function board() {
     const st = Career.state; const out = [];
-    const pool = ['takedown', 'rescue', 'protect', 'courier', 'sabotage', 'race', 'sweep'];
+    const pool = ['takedown', 'rescue', 'protect', 'courier', 'sabotage', 'race', 'sweep', 'villainhunt', 'bounty', 'warzone'];
     if (G.hero === 'shift') pool.push('heist', 'heist');
     if (G.hero === 'speed') pool.push('courier', 'race');
     if (G.career && typeof CitySim !== 'undefined' && Career.state.blocks) for (const c of CitySim.jobs()) out.push(c);
@@ -8469,6 +8472,9 @@ const Job = (() => {
     J.phase = 'active'; const g = J.target; const at = J.pos;
     if ((J.op || J.tryout) && FACTIONS[J.client].kind === 'team') for (let k = 0; k < (J.tryout ? 1 : 2); k++) { const a = spawnAlly(J.client, Player.pos, 160); if (a) J.allies.push(a); }
     if (J.rival && FACTIONS[J.target]) { const r = Rivals.spawn(J); if (r) J.units.push(r); }
+    if (J.t === 'villainhunt') { J.vil = Villains.active || Villains.spawn(null, freeSpot(at, 0, 12)); if (!J.vil) J.vil = { gone: true }; return; }
+    if (J.t === 'bounty') { J.rogue = Capes.spawn({ at: freeSpot(at, 0, 8), rogue: true }); if (J.rogue) J.rogue.cape.hostile = true; return; }
+    if (J.t === 'warzone') { J.war = GangWar.active || GangWar.start(at, GANG_IDS.includes(g) ? g : null); return; }
     const crew = (n, o = {}) => { for (let k = 0; k < n; k++) { const u = spawnGang(g, Math.random() < (FACTIONS[g].gunners || 0.2) + 0.1 ? 'gunner' : 'thug', o.at || at, Object.assign({ job: J, spread: 8, aggroR: 16 }, o)); if (u) J.units.push(u); } };
     if (J.t === 'retake') { crew(4 + J.stars); const lt = Lieutenants.available(g); if (lt && Math.random() < 0.45) { const u = Lieutenants.spawn(lt.id, at, J); if (u) J.units.push(u); } Hud.banner('RETAKE ' + J.blockName, 'CLEAR OUT ' + FACTIONS[g].name); }
     else if (J.t === 'defend') { J.shop = { pos: at.clone(), hp: 100 }; J.waveT = 3; J.waves = 2; Hud.banner('HOLD ' + J.blockName, FACTIONS[g].name + ' ARE COMING'); }
@@ -8502,6 +8508,9 @@ const Job = (() => {
     const d = J.beacon ? Math.round(Math.hypot(J.beacon.pos.x - Player.pos.x, J.beacon.pos.z - Player.pos.z)) : 0;
     if (J.phase === 'travel') return `Go to ${J.blockName || J.where} · ${d} m`;
     switch (J.t) {
+      case 'villainhunt': return J.vil && J.vil.u ? `Defeat ${J.vil.D.name} · ${Math.max(0, Math.round(J.vil.u.hp / J.vil.u.maxHpV * 100))}% left` : 'Find the villain';
+      case 'bounty': return J.rogue ? `Take down ${J.rogue.cape.name} · ${Math.round(Math.max(0, J.rogue.hp) / J.rogue.hp0 * 100)}% left` : 'Find the rogue';
+      case 'warzone': return J.war ? `Gang war · ${J.war.members.filter(u => !u.alive || u.ko).length}/26 down · relays ${J.war.relays.filter(r => r.hacked).length}/3` : 'Reach the war';
       case 'takedown': return `${J.bossName} · crew left ${J.units.filter(u => u.alive && !u.ko).length}`;
       case 'rescue': return `Guards left ${J.units.filter(u => u.alive && !u.ko).length} · hostages ${J.hostages.filter(v => v.alive && !v.ko).length}/3`;
       case 'protect': return `Wave ${Math.max(1, J.wave)}/3 · shop ${Math.max(0, Math.round(J.shop.hp))}%`;
@@ -8525,6 +8534,9 @@ const Job = (() => {
     if (J.phase === 'travel') { if (near < (J.t === 'courier' || J.t === 'race' ? 5 : J.t === 'heist' ? 1e9 : J.t === 'infiltrate' ? 90 : 55)) setup(J); if (J.t === 'heist' || J.t === 'raid') setup(J); return; }
     const up = J.units.filter(u => u.alive && !u.ko);
     switch (J.t) {
+      case 'villainhunt': if (!Villains.active || Villains.active !== J.vil) return Career.complete(J); break;
+      case 'bounty': if (!J.rogue || !J.rogue.alive || J.rogue.ko) return Career.complete(J); break;
+      case 'warzone': if (!GangWar.active || GangWar.active !== J.war) return Career.complete(J); break;
       case 'takedown': if (!J.boss || !J.boss.alive || J.boss.ko) return Career.complete(J); break;
       case 'rescue': if (J.hostages.some(v => !v.alive || v.ko)) return Career.fail(J, 'A HOSTAGE WAS HURT'); if (!up.length) { for (const v of J.hostages) { v.held = false; v.scaredT = G.time + 5; } return Career.complete(J); } break;
       case 'protect': {
@@ -14367,6 +14379,155 @@ const Shared = (() => {
   return { spawned, relay, ended, boom, recv, update, get follower() { return online() && !Net.isHost; }, get applying() { return S.applying; } };
 })();
 
+// §MISSIONS -----------------------------------------------------------------------------------
+// Every contract gets a briefing, three bonus objectives, a grade and a debrief. Streaks pay more.
+const Missions = (() => {
+  const BONUS = {
+    nohit: { name: 'TAKE UNDER 30 DAMAGE', ok: M => M.dmg < 30, live: M => Math.round(M.dmg) + ' TAKEN' },
+    fast: { name: 'BEAT THE CLOCK', ok: M => M.t <= M.par, live: M => { const r = Math.max(0, M.par - M.t); return Math.floor(r / 60) + ':' + String(Math.floor(r % 60)).padStart(2, '0') + ' LEFT'; } },
+    quiet: { name: 'KEEP HEAT UNDER 2', ok: M => M.heat < 2, live: M => 'HEAT ' + M.heat },
+    clean: { name: 'HURT NO CIVILIANS', ok: M => M.civ === 0, live: M => M.civ ? M.civ + ' HURT' : 'CLEAN' },
+    powers: { name: 'USE 6 POWERS', ok: M => M.pw >= 6, live: M => Math.min(6, M.pw) + '/6' },
+  };
+  let M = null, el = null, deb = null;
+  const PW = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyU', 'KeyX'];
+  function start(J) {
+    const keys = Object.keys(BONUS).sort(() => Math.random() - 0.5).slice(0, 3);
+    M = { J, keys, t: 0, par: 120 + (J.stars || 2) * 50, dmg: 0, hp: Player.hp, heat: 0, civ0: Stats.civs || 0, civ: 0, pw: 0 };
+    brief(J);
+  }
+  function brief(J) {
+    const T = CONTRACT_T[J.t] || { name: J.t, icon: '◆', desc: () => '' }; const stars = '★'.repeat(J.stars || 1) + '☆'.repeat(Math.max(0, 5 - (J.stars || 1)));
+    el.innerHTML = `<div class="mb-top"><span class="mb-ic">${T.icon}</span><div><div class="mb-k">CONTRACT ACCEPTED · ${esc(J.clientName || (FACTIONS[J.client] ? FACTIONS[J.client].name : 'PRIVATE CLIENT'))}</div><div class="mb-t">${esc(J.title || T.name)}</div></div><div class="mb-r"><b>${fmtCash(J.cash)}</b><span>${stars}</span></div></div>
+<div class="mb-d">${esc(typeof T.desc === 'function' ? T.desc(J) : '')}</div>
+<div class="mb-o"><div class="mb-h">BONUS OBJECTIVES · +25% EACH</div>${M.keys.map(k => `<div>◇ ${BONUS[k].name}${k === 'fast' ? ' (' + Math.floor(M.par / 60) + ':' + String(M.par % 60).padStart(2, '0') + ')' : ''}</div>`).join('')}</div>
+<div class="mb-f">STREAK ×${(Career.state.streak || 0)} · FOLLOW THE ROUTE</div>`;
+    el.classList.remove('out'); el.style.display = 'block'; clearTimeout(el._t); el._t = setTimeout(() => { el.classList.add('out'); setTimeout(() => { el.style.display = 'none'; }, 400); }, 6500);
+  }
+  function grade(n) { return n >= 3 ? 'S' : n === 2 ? 'A' : n === 1 ? 'B' : 'C'; }
+  function finish(J) {
+    if (!M || M.J !== J) return { mul: 1 }; const met = M.keys.filter(k => BONUS[k].ok(M)); const st = Career.state; st.streak = (st.streak || 0) + 1;
+    const mul = 1 + met.length * 0.25 + Math.min(0.5, (st.streak - 1) * 0.05); const R = { met, mul, g: grade(met.length), t: M.t, dmg: M.dmg, keys: M.keys, streak: st.streak };
+    st.grades = st.grades || {}; st.grades[R.g] = (st.grades[R.g] || 0) + 1; M = null; return R;
+  }
+  function debrief(J, R, failed, why) {
+    const T = CONTRACT_T[J.t] || { name: J.t, icon: '◆' }; const col = failed ? '#ff3b4f' : { S: '#ffd36a', A: '#6dffb0', B: '#46f0ff', C: '#9fb6cc' }[R.g];
+    deb.innerHTML = failed ? `<div class="db-g" style="color:${col}">✕</div><div><div class="db-k">MISSION FAILED</div><div class="db-t">${esc(J.title || T.name)}</div><div class="db-l">${esc(why || '')}</div><div class="db-l">STREAK LOST</div></div>`
+      : `<div class="db-g" style="color:${col}">${R.g}</div><div><div class="db-k">MISSION COMPLETE · ${Math.floor(R.t / 60)}:${String(Math.floor(R.t % 60)).padStart(2, '0')}</div><div class="db-t">${esc(J.title || T.name)}</div>${R.keys.map(k => `<div class="db-l" style="color:${R.met.includes(k) ? '#6dffb0' : '#ff8a8a'}">${R.met.includes(k) ? '✓' : '✕'} ${BONUS[k].name}</div>`).join('')}<div class="db-l"><b>${fmtCash(J.cash)}</b> · ×${R.mul.toFixed(2)} · STREAK ${R.streak}</div></div>`;
+    deb.style.setProperty('--gc', col); deb.style.display = 'flex'; deb.classList.remove('out'); clearTimeout(deb._t); deb._t = setTimeout(() => { deb.classList.add('out'); setTimeout(() => { deb.style.display = 'none'; }, 400); }, 6000);
+  }
+  function update(dt) {
+    if (!M || G.mode !== 'play') return; if (!Career.job || Career.job !== M.J) { M = null; return; }
+    M.t += dt; if (Player.hp < M.hp) M.dmg += M.hp - Player.hp; M.hp = Player.hp; M.heat = Math.max(M.heat, Heat.level || 0); M.civ = (Stats.civs || 0) - M.civ0;
+    for (const k of PW) if (Input.pressedKey(k)) M.pw++; if (Input.tap('throw')) M.pw++;
+  }
+  // the live objective list for the helmet
+  function lines() { if (!M) return []; return M.keys.map(k => ({ name: BONUS[k].name, live: BONUS[k].live(M), ok: BONUS[k].ok(M), k })); }
+  function dom() {
+    const css = document.createElement('style'); css.textContent = `#mbrief{position:fixed;left:50%;top:16%;transform:translateX(-50%);z-index:26;display:none;width:min(560px,92vw);padding:16px 20px;background:linear-gradient(160deg,rgba(6,16,28,.92),rgba(4,8,16,.88));border:1px solid rgba(70,240,255,.5);clip-path:polygon(0 0,calc(100% - 22px) 0,100% 22px,100% 100%,22px 100%,0 calc(100% - 22px));font-family:var(--disp,monospace);color:#e8fbff;pointer-events:none;animation:mbin .35s ease-out;box-shadow:0 0 40px rgba(70,240,255,.15)}
+#mbrief.out,#mdebrief.out{opacity:0;transform:translateX(-50%) translateY(-10px);transition:all .35s}
+@keyframes mbin{from{opacity:0;transform:translateX(-50%) scale(.94)}}
+#mbrief .mb-top{display:flex;align-items:center;gap:14px}#mbrief .mb-ic{font-size:34px;color:var(--tk,#46f0ff);text-shadow:0 0 14px rgba(70,240,255,.7)}
+#mbrief .mb-k{font-size:10px;letter-spacing:.28em;color:#8fdcef}#mbrief .mb-t{font-size:22px;font-weight:700;letter-spacing:.1em}
+#mbrief .mb-r{margin-left:auto;text-align:right}#mbrief .mb-r b{display:block;font-size:20px;color:#6dffb0}#mbrief .mb-r span{color:#ffd36a;letter-spacing:.1em}
+#mbrief .mb-d{margin:10px 0;font:500 13px var(--sans,sans-serif);color:#c8dcea;line-height:1.45}
+#mbrief .mb-h{font-size:10px;letter-spacing:.24em;color:#ffd36a;margin-bottom:4px}#mbrief .mb-o div{font-size:12px;letter-spacing:.1em;margin:3px 0}
+#mbrief .mb-f{margin-top:10px;font-size:10px;letter-spacing:.24em;color:#8fdcef}
+#mdebrief{position:fixed;left:50%;top:22%;transform:translateX(-50%);z-index:26;display:none;gap:22px;align-items:center;padding:18px 26px;background:rgba(4,8,16,.9);border:1px solid var(--gc,#46f0ff);font-family:var(--disp,monospace);color:#e8fbff;pointer-events:none;animation:mbin .35s ease-out;clip-path:polygon(0 0,calc(100% - 22px) 0,100% 22px,100% 100%,22px 100%,0 calc(100% - 22px))}
+#mdebrief .db-g{font-size:76px;font-weight:700;line-height:1;text-shadow:0 0 24px currentColor}#mdebrief .db-k{font-size:11px;letter-spacing:.28em;color:#8fdcef}#mdebrief .db-t{font-size:20px;font-weight:700;letter-spacing:.1em;margin:2px 0 6px}#mdebrief .db-l{font-size:12px;letter-spacing:.1em;margin:2px 0}
+@media (max-height:520px){#mbrief{top:8%;padding:10px 14px}#mbrief .mb-t{font-size:16px}#mbrief .mb-d{display:none}#mdebrief .db-g{font-size:48px}}`;
+    document.head.appendChild(css); el = document.createElement('div'); el.id = 'mbrief'; document.body.appendChild(el); deb = document.createElement('div'); deb.id = 'mdebrief'; document.body.appendChild(deb);
+    // hook the career's contract flow
+    const acc = Career.accept, com = Career.complete, fl = Career.fail;
+    Career.accept = function (c) { const had = this.job; acc.call(this, c); if (this.job && this.job !== had) start(this.job); };
+    Career.complete = function (J) { const R = finish(J); J.cash = Math.round(J.cash * R.mul); com.call(this, J); if (R.g) debrief(J, R); };
+    Career.fail = function (J, why) { M = null; if (Career.state) Career.state.streak = 0; fl.call(this, J, why); debrief(J, null, true, why); };
+  }
+  const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  return { dom, update, lines, get active() { return M; } };
+})();
+
+// §HELMET -------------------------------------------------------------------------------------
+// The inside of the helmet: a curved visor, flight tapes, a pitch ladder, a target lock with a live
+// readout, the mission feed with bonus objectives, suit status, a boot sequence and a hit glitch.
+const Helmet = (() => {
+  let cv, g, frame, boot = 0, booted = false, lastHp = 100, glitch = 0, lockA = 0, lockU = null, lockT = 0;
+  const on = () => (typeof SuitHUD === 'undefined' || SuitHUD.on !== false) && (G.mode === 'play' || G.mode === 'detained') && Player.rig && !(typeof Coop !== 'undefined' && Coop.on);
+  const coarse = matchMedia('(pointer:coarse)').matches;
+  const BOOT = ['DEX OS v4.2 · NEURAL LINK', 'SUIT INTEGRITY · NOMINAL', 'KINETIC FIELD · ONLINE', 'TARGETING · CALIBRATED', 'CITY GRID · CONNECTED', 'ALL SYSTEMS GO'];
+  function dom() {
+    const css = document.createElement('style'); css.textContent = `#helmet{position:fixed;inset:0;z-index:12;pointer-events:none;display:none}
+#helmet.on{display:block}
+#helmet .vis{position:absolute;inset:0;background:radial-gradient(ellipse 78% 74% at 50% 50%,transparent 62%,rgba(4,16,26,.5) 82%,rgba(2,8,14,.92) 100%)}
+#helmet .arc{position:absolute;left:6%;right:6%;height:22%;border:1.5px solid rgba(110,240,255,.35);border-radius:50%}
+#helmet .arc.t{top:-14%;border-top:none;border-left-color:transparent;border-right-color:transparent}
+#helmet .arc.b{bottom:-14%;border-bottom:none;border-left-color:transparent;border-right-color:transparent}
+#helmet .hex{position:absolute;inset:0;opacity:.05;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='48'%3E%3Cpath d='M14 0l14 8v16l-14 8L0 24V8z' fill='none' stroke='%2346f0ff' stroke-width='1'/%3E%3C/svg%3E");-webkit-mask:radial-gradient(ellipse at 50% 50%,transparent 45%,#000 85%);mask:radial-gradient(ellipse at 50% 50%,transparent 45%,#000 85%)}
+#helmet .scan{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(120,240,255,.035) 0 1px,transparent 1px 3px);animation:hscan 6s linear infinite}
+@keyframes hscan{to{background-position:0 300px}}
+#helmet.hit .vis{background:radial-gradient(ellipse 78% 74% at 50% 50%,transparent 55%,rgba(120,10,20,.5) 82%,rgba(40,2,6,.95) 100%)}
+#helmet.hit canvas{filter:drop-shadow(3px 0 0 rgba(255,40,60,.6)) drop-shadow(-3px 0 0 rgba(40,220,255,.6))}
+#helmet canvas{position:absolute;inset:0;width:100%;height:100%}
+@media (prefers-reduced-motion:reduce){#helmet .scan{animation:none}}`;
+    document.head.appendChild(css);
+    frame = document.createElement('div'); frame.id = 'helmet'; frame.innerHTML = '<div class="hex"></div><div class="vis"></div><div class="arc t"></div><div class="arc b"></div><div class="scan"></div>';
+    cv = document.createElement('canvas'); frame.appendChild(cv); g = cv.getContext('2d'); document.body.appendChild(frame);
+  }
+  function txt(s, x, y, c, f, a) { g.fillStyle = c; g.font = f; g.textAlign = a || 'left'; g.fillText(s, x, y); }
+  function tape(x, y, h, val, step, label, right) {
+    const col = 'rgba(140,245,255,.85)'; g.strokeStyle = 'rgba(140,245,255,.35)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y - h / 2); g.lineTo(x, y + h / 2); g.stroke();
+    const px = 6; const base = Math.floor(val / step) * step;
+    for (let k = -8; k <= 8; k++) { const v = base + k * step; const yy = y - (v - val) / step * px * 3; if (yy < y - h / 2 || yy > y + h / 2) continue; const major = Math.round(v / step) % 5 === 0; g.beginPath(); g.moveTo(x, yy); g.lineTo(x + (right ? -1 : 1) * (major ? 12 : 6), yy); g.stroke(); if (major) txt(String(Math.round(v)), x + (right ? -16 : 16), yy + 3, 'rgba(140,245,255,.55)', '600 9px ' + 'ui-monospace,monospace', right ? 'right' : 'left'); }
+    const bx = right ? x - 66 : x + 6; g.fillStyle = 'rgba(4,14,24,.85)'; g.strokeStyle = col; g.beginPath(); g.rect(bx, y - 11, 60, 22); g.fill(); g.stroke();
+    txt(String(Math.round(val)), bx + 30, y + 5, '#e8fdff', '700 13px ui-monospace,monospace', 'center'); txt(label, right ? x : x, y - h / 2 - 8, 'rgba(140,245,255,.7)', '700 9px ui-monospace,monospace', right ? 'right' : 'left');
+  }
+  function update(rdt) {
+    if (!cv) return; const show = on(); frame.classList.toggle('on', !!show); if (!show) { booted = booted && G.mode !== 'title'; return; }
+    const W = innerWidth, H = innerHeight, dpr = Math.min(2, devicePixelRatio || 1); if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); const t = G.time, cx = W / 2, cy = H / 2, P = Player;
+    if (!booted) { booted = true; boot = 0; }
+    // hit glitch
+    if (P.hp < lastHp - 2) { glitch = 0.25; } lastHp = P.hp; glitch -= rdt; frame.classList.toggle('hit', glitch > 0);
+    // boot sequence
+    if (boot < 3.4) { boot += rdt; const n = Math.min(BOOT.length, Math.floor(boot / 0.45) + 1); for (let i = 0; i < n; i++) { const l = BOOT[i]; const shown = i === n - 1 ? l.slice(0, Math.floor(((boot / 0.45) % 1) * l.length * 1.6)) : l; txt('▸ ' + shown, W * 0.08, H * 0.34 + i * 18, i === BOOT.length - 1 ? '#6dffb0' : 'rgba(140,245,255,.9)', '700 12px ui-monospace,monospace'); } }
+    const sp = Math.hypot(P.vel.x, P.vel.z), alt = Math.max(0, P.pos.y);
+    // flight tapes and pitch ladder (desktop)
+    if (!coarse) {
+      tape(W * 0.2, cy, H * 0.38, sp * 3.6, 5, 'SPD KM/H', false); tape(W * 0.8, cy, H * 0.38, alt, 2, 'ALT M', true);
+      g.save(); g.translate(cx, cy); g.strokeStyle = 'rgba(140,245,255,.28)'; g.lineWidth = 1; const pitch = P.pitch || 0;
+      for (let k = -3; k <= 3; k++) { if (!k) continue; const y = (k * 0.2 + pitch) * 220; if (Math.abs(y) > H * 0.22) continue; const w = 40; g.beginPath(); g.moveTo(-110, y); g.lineTo(-110 + w, y); g.moveTo(110, y); g.lineTo(110 - w, y); g.stroke(); txt(String(-k * 10), -116, y + 3, 'rgba(140,245,255,.45)', '600 9px ui-monospace,monospace', 'right'); }
+      g.restore();
+    }
+    // target lock: the threat nearest the crosshair
+    camera.getWorldDirection(_d); let best = null, bs = 0.93;
+    for (const u of Units.list) { if (!u.alive || u.ko || u.thrall || !(u.gang || u.villain || (u.cape && (u.cape.hostile || u.cape.rogue)) || (u.type !== 'civilian' && !u.ally && !u.cape))) continue; _v.set(u.pos.x - camera.position.x, u.pos.y + 1.2 - camera.position.y, u.pos.z - camera.position.z); const L = _v.length(); if (L > 70) continue; const s = _v.divideScalar(L).dot(_d); if (s > bs) { bs = s; best = u; } }
+    if (best !== lockU) { lockU = best; lockT = 0; } lockT += rdt; lockA += rdt * 2;
+    if (best) { const p = V3(best.pos.x, best.pos.y + 1.2 * (best.rig && best.rig.scale || 1), best.pos.z).project(camera); if (p.z < 1) { const x = (p.x + 1) / 2 * W, y = (1 - p.y) / 2 * H; const k = Math.max(0, 1 - lockT * 3); const r = 26 + k * 40; const locked = lockT > 0.35;
+      const c = best.villain || (best.cape && best.cape.rogue) ? '#ff3b4f' : locked ? '#ffb347' : 'rgba(140,245,255,.9)'; g.strokeStyle = c; g.lineWidth = 1.6;
+      for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(x, y, r, lockA + i * TAU / 3, lockA + i * TAU / 3 + 0.8); g.stroke(); } g.beginPath(); g.arc(x, y, r + 8, -lockA * 0.7, -lockA * 0.7 + 1.4); g.stroke();
+      for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { g.beginPath(); g.moveTo(x + a * (r - 6), y + b * r * 0.4); g.lineTo(x + a * (r - 6), y + b * (r - 6)); g.lineTo(x + a * r * 0.4, y + b * (r - 6)); g.stroke(); }
+      // callout
+      const bx = x + r + 40, by = y - r - 10; g.beginPath(); g.moveTo(x + r * 0.7, y - r * 0.7); g.lineTo(bx - 6, by + 8); g.lineTo(bx + 150, by + 8); g.stroke();
+      const name = best.villain ? VILLAIN_DEFS[best.villain].name : best.cape ? best.cape.name : best.boss ? (best.name || 'BOSS') : (best.gang && FACTIONS[best.gang] ? FACTIONS[best.gang].short + ' ' : '') + String(best.type).toUpperCase();
+      const thr = best.villain ? 'OMEGA' : best.cape ? 'HIGH' : best.boss ? 'HIGH' : best.type === 'gunner' ? 'MED' : 'LOW';
+      txt(name, bx, by + 2, c, '800 11px ui-monospace,monospace'); txt(Math.round(best.pos.distanceTo(P.pos)) + ' M · THREAT ' + thr + (locked ? ' · LOCKED' : ''), bx, by + 22, 'rgba(220,250,255,.85)', '600 9px ui-monospace,monospace');
+      const hp = clamp(best.hp / (best.maxHpV || best.hp0 || 100), 0, 1); g.fillStyle = 'rgba(255,255,255,.15)'; g.fillRect(bx, by + 28, 150, 4); g.fillStyle = c; g.fillRect(bx, by + 28, 150 * hp, 4); } }
+    // mission feed (top left, under the district)
+    const J = G.career && Career.job; if (J) { const x = coarse ? 12 : W * 0.05, y = coarse ? 96 : H * 0.2; const T = CONTRACT_T[J.t]; g.fillStyle = 'rgba(4,14,24,.55)'; g.fillRect(x - 8, y - 16, 270, 30 + (Missions.lines().length + 1) * 15);
+      g.fillStyle = '#46f0ff'; g.fillRect(x - 8, y - 16, 2, 30 + (Missions.lines().length + 1) * 15);
+      txt((T ? T.icon + ' ' : '') + String(J.title || (T && T.name) || '').toUpperCase().slice(0, 30), x, y, '#46f0ff', '800 11px ui-monospace,monospace');
+      txt('▸ ' + String(Job.objective(J)).toUpperCase().slice(0, 40), x, y + 16, '#e8fdff', '600 10px ui-monospace,monospace');
+      Missions.lines().forEach((l, i) => txt((l.ok ? '◆ ' : '◇ ') + l.name + ' · ' + l.live, x, y + 32 + i * 15, l.ok ? '#6dffb0' : 'rgba(255,190,120,.9)', '600 9px ui-monospace,monospace')); }
+    // suit status (bottom centre)
+    const hpk = clamp(P.hp / P.maxHp, 0, 1), mk = clamp(P.mind / Math.max(1, P.maxMind), 0, 1); const by2 = H - (coarse ? 14 : 30);
+    if (!coarse) { const threats = Units.list.filter(u => u.alive && !u.ko && u.angry && u.pos.distanceTo(P.pos) < 40).length;
+      txt('SUIT ' + Math.round(hpk * 100) + '%  ·  PWR ' + Math.round(mk * 100) + '%  ·  THREATS ' + threats + '  ·  ' + districtAt(P.pos.x, P.pos.z).name + '  ·  DEX ONLINE', cx, by2, hpk < 0.3 ? '#ff6a7a' : 'rgba(140,245,255,.8)', '700 10px ui-monospace,monospace', 'center');
+      if (hpk < 0.3 && Math.sin(t * 8) > 0) txt('⚠ SUIT INTEGRITY CRITICAL', cx, H * 0.24, '#ff3b4f', '800 14px ui-monospace,monospace', 'center'); }
+  }
+  const _v = V3(), _d = V3();
+  return { dom, update, reboot() { booted = false; } };
+})();
+
 // §BOT ----------------------------------------------------------------------------------------
 // Solo chair: you are the guy in the chair, an AI flies the hero. It presses the same keys a player
 // would (so every hero's moves, powers and tricks work), follows street routes, fights, takes orders.
@@ -14617,7 +14778,7 @@ const SuitHUD = (() => {
     // hit direction
     for (let i = hits.length - 1; i >= 0; i--) { const h = hits[i]; h.t -= rdt; if (h.t <= 0) { hits.splice(i, 1); continue; } const a = Math.atan2(h.p.x - Player.pos.x, h.p.z - Player.pos.z) - yaw; g.strokeStyle = 'rgba(255,40,70,' + Math.min(1, h.t) * 0.9 + ')'; g.lineWidth = 6; g.beginPath(); g.arc(cx, cy, 120, -Math.PI / 2 + a - 0.3, -Math.PI / 2 + a + 0.3); g.stroke(); }
   }
-  return { dom, update, toggle() { on = !on; Store.set('suitHud', on); } };
+  return { dom, update, toggle() { on = !on; Store.set('suitHud', on); }, get on() { return on; } };
 })();
 // game state + run flow ------------------------------------------------------------------
 const G = { hero: Store.get('hero', 'kinetic'), mode: 'loading', time: 0, runTime: 0, modifier: null, daily: null, wardenKills: 0, grip: null, allUnlocked: false, god: false, lightT: 12 };
@@ -14818,7 +14979,7 @@ function frame(now) {
   Mirror.update(camera);
   if (Coop.on) Coop.render(rdt); else if (debugToggles.noPost) renderer.render(scene, camera); else composer.render(rdt);
   Acro.post(); HeroModels.sync(Player.rig); Ghosts.update(rdt); Ripple.update(rdt); if (M === 'play' || M === 'title') Critters.update(dt);
-  DayNight.update(rdt); Defence.update(rdt); Design.update(rdt); Pigeons.update(rdt); LensFlare.update(rdt); Mobile.update(rdt); Beacons.update(); Net.update(rdt); Coop.update(dt, rdt); GPS.update(rdt); ChairOps.update(rdt); if (!Coop.chairIsP2) Ops.update(rdt, null); GangWar.update(dt); Capes.update(dt); Shared.update(dt); SuitHUD.update(rdt); if (live) Threads.update(rdt * (G.hero === 'thread' && Thread.focusOn ? 0.5 : 1) * (M === 'play' || M === 'title' || M === 'detained' ? 1 : 0)); Hud.update(rdt); Audio.update(rdt); Replay.record(dt); Debug.update(rdt); autoQuality(rdt);
+  DayNight.update(rdt); Defence.update(rdt); Design.update(rdt); Pigeons.update(rdt); LensFlare.update(rdt); Mobile.update(rdt); Beacons.update(); Net.update(rdt); Coop.update(dt, rdt); GPS.update(rdt); ChairOps.update(rdt); if (!Coop.chairIsP2) Ops.update(rdt, null); GangWar.update(dt); Capes.update(dt); Shared.update(dt); Missions.update(dt); Helmet.update(rdt); SuitHUD.update(rdt); if (live) Threads.update(rdt * (G.hero === 'thread' && Thread.focusOn ? 0.5 : 1) * (M === 'play' || M === 'title' || M === 'detained' ? 1 : 0)); Hud.update(rdt); Audio.update(rdt); Replay.record(dt); Debug.update(rdt); autoQuality(rdt);
   Input.endFrame();
 }
 
@@ -14835,12 +14996,12 @@ async function boot() {
   await new Promise(r => setTimeout(r, 20));
   buildWorld(CONFIG.seed);
   Player.spawn(118, 0.1, 62, 0); Player.rig.mesh.visible = false;
-  Threads.init(); Hud.build(); careerDom(); threadDom(); Interiors.dom(); Phone.dom(); Net.dom(); WorldPlus.dom(); Cortex.dom(); Chair.dom(); Coop.dom(); SuitHUD.dom(); ChairOps.dom(); Capes.dom(); Mobile.init(); LensFlare.init(); Menus.wire();
+  Threads.init(); Hud.build(); careerDom(); threadDom(); Interiors.dom(); Phone.dom(); Net.dom(); WorldPlus.dom(); Cortex.dom(); Chair.dom(); Coop.dom(); SuitHUD.dom(); ChairOps.dom(); Capes.dom(); Missions.dom(); Helmet.dom(); Mobile.init(); LensFlare.init(); Menus.wire();
   setLoad(1, 'READY');
   G.mode = 'title';
   $('loading').style.display = 'none';
   Menus.showTitle();
-  window.KINETIC = { G, Player, Heat, Units, Vehicles, Air, Walker, Prog, Records, TK, Catch, Shield, Vortex, Overload, Game, City, Props, Tut, Peds, Projectiles, Speed, Hero, Mobile, Design, DayNight, Defence, Hospital, Interiors, Phone, Thread, Threads, Snare, Ninja, Courses, CitySim, Incidents, Counters, Lieutenants, Leaders, Rivals, Reputation, Career, Crimes, Contracts, Job, Apt, Phone, Beacons, GangAI, spawnGang, spawnAlly, FACTIONS, Rescue, Pacer, Hazards, Shift, Heists, Critters, Guards, CloseCall, Debug, Score, Challenges, Cosmetics, Dampen, liftCap, CONFIG, world: () => world, camera, scene, IntKit, Net, Activities, WorldPlus, Emote, Cortex, Sovereign, CamRig, Acro, Chair, Villains, Forge, Coop, Freerun, SuitHUD, GPS, Explosions, Shared, Net, Music, Audio, Capes, Cortex: typeof Cortex !== "undefined" ? Cortex : null, RoomExtras, Bot, ChairOps, Ops, GangWar, HEROES, Input, Menus, Photo, Replay };
+  window.KINETIC = { G, Player, Heat, Units, Vehicles, Air, Walker, Prog, Records, TK, Catch, Shield, Vortex, Overload, Game, City, Props, Tut, Peds, Projectiles, Speed, Hero, Mobile, Design, DayNight, Defence, Hospital, Interiors, Phone, Thread, Threads, Snare, Ninja, Courses, CitySim, Incidents, Counters, Lieutenants, Leaders, Rivals, Reputation, Career, Crimes, Contracts, Job, Apt, Phone, Beacons, GangAI, spawnGang, spawnAlly, FACTIONS, Rescue, Pacer, Hazards, Shift, Heists, Critters, Guards, CloseCall, Debug, Score, Challenges, Cosmetics, Dampen, liftCap, CONFIG, world: () => world, camera, scene, IntKit, Net, Activities, WorldPlus, Emote, Cortex, Sovereign, CamRig, Acro, Chair, Villains, Forge, Coop, Freerun, SuitHUD, GPS, Explosions, Contracts, Job, Helmet, Missions, Career, Shared, Net, Music, Audio, Capes, Cortex: typeof Cortex !== "undefined" ? Cortex : null, RoomExtras, Bot, ChairOps, Ops, GangWar, HEROES, Input, Menus, Photo, Replay };
   if (BENCH) Game.start({});
   requestAnimationFrame(t => { lastNow = t; frame(t); });
 }
