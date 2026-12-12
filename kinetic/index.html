@@ -11672,7 +11672,7 @@ const NET_CFG = Object.assign({
 const NET_BONES = ['hips', 'spine', 'head', 'uaL', 'laL', 'uaR', 'laR', 'thL', 'shL', 'thR', 'shR'];
 const Net = (() => {
   const rid = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(x => (x % 36).toString(36)).join(''); };
-  const S = { id: rid(12), name: Store.get('netName', '') || 'Runner-' + (1000 + Math.floor(Math.random() * 9000)), status: 'offline', shard: 0, started: false, off: !!Store.get('netOff', false), muted: !!Store.get('netMute', false) };
+  const S = { id: rid(12), name: Store.get('netName', '') || 'Runner-' + (1000 + Math.floor(Math.random() * 9000)), status: 'offline', shard: 0, started: false, off: !!Store.get('netOff', false), muted: !!Store.get('netMute', false), pvp: Store.get('netPvp', true) };
   const peers = new Map(); let client = null, ch = null, sendT = 0, relayT = 0, ac = null, mic = null, micAn = null, micLevel = 0, badge = null, chatEl = null, chatOpen = false;
   const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // ---------- Supabase plumbing ----------
@@ -11758,12 +11758,28 @@ const Net = (() => {
     else if (m.t === 'chat') { const txt = esc(String(m.text || '').slice(0, 120)); Toast.show('💬 <b>' + esc(P.name) + ':</b> ' + txt, 'big'); if (G.career) Phone.message('💬 ' + P.name, txt, '#9ab0ff'); P.bubble = { text: String(m.text || '').slice(0, 60), t: 6 }; if (P.av) P.av.tagKey = ''; }
     else if (m.t === 'emote') { P.emote = { k: m.k, t: 2.5 }; }
     else if (m.t === 'w') { if (typeof Shared !== 'undefined') Shared.recv(m); }
+    else if (m.t === 'pvp') { if (!S.pvp || G.mode !== 'play') return; const L = P.last; Player.hurt(m.d, L ? V3(L.x, L.y, L.z) : Player.pos.clone(), 'pvp'); if (m.k && Player.knock) Player.knock(V3(m.k[0], m.k[1], m.k[2])); Toast.show('⚔ <b>' + esc(P.name) + '</b> HIT YOU · ' + m.d, 'heat'); if (Player.hp <= 0 && !S.downSent) { S.downSent = true; bsend({ t: 'pvpko', to: P.id, from: S.id }); setTimeout(() => { S.downSent = false; }, 6000); } }
+    else if (m.t === 'pvpko') { Hud.banner('KNOCKOUT', 'YOU TOOK DOWN ' + esc(P.name).toUpperCase()); if (G.career) Career.pay(200, 'PVP KNOCKOUT'); Prog.earn(100, G.hero); }
+  }
+  // ---------- player vs player: your attacks land on other players who have PvP on ----------
+  let pvpCd = 0; const _pd = new THREE.Vector3();
+  function pvp(rdt) {
+    pvpCd -= rdt; if (!S.pvp || G.mode !== 'play' || pvpCd > 0 || !peers.size) return;
+    const melee = Input.tap('grab'), ranged = Input.tap('fire') || Input.tap('throw'), aoe = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'KeyQ', 'KeyR', 'KeyU'].some(k => Input.pressedKey(k));
+    if (!melee && !ranged && !aoe) return; const fwd = new THREE.Vector3(-Math.sin(Player.yaw), 0, -Math.cos(Player.yaw)); camera.getWorldDirection(_pd); const room = roomKey();
+    for (const P of peers.values()) { const L = P.last; if (!L || !L.pv || (L.r || '') !== room) continue; const pos = new THREE.Vector3(L.x, L.y, L.z); const d = pos.distanceTo(Player.pos); let dmg = 0;
+      const to = new THREE.Vector3().subVectors(pos, Player.pos).setY(0); const facing = to.lengthSq() > 0.01 ? to.clone().normalize().dot(fwd) : 1;
+      if (melee && d < 3.8 && facing > 0.2) dmg = 14;
+      if ((ranged || melee) && d < 45) { const c = pos.clone().add(new THREE.Vector3(0, 1.2, 0)).sub(camera.position); const t = c.dot(_pd); if (t > 0 && c.addScaledVector(_pd, -t).length() < 1.3) dmg = Math.max(dmg, ranged ? 12 : 0); }
+      if (aoe && d < 9) dmg = Math.max(dmg, 20);
+      if (dmg) { pvpCd = 0.22; const k = to.lengthSq() > 0.01 ? to.normalize() : fwd; const kn = dmg > 15 ? 10 : 5; bsend({ t: 'pvp', to: P.id, from: S.id, d: dmg, k: [Math.round(k.x * kn), dmg > 15 ? 6 : 3, Math.round(k.z * kn)] }); FX.sparks(pos.clone().add(new THREE.Vector3(0, 1.2, 0)), 14, 0.9, new THREE.Color(2.4, 0.6, 0.5)); Audio.punch(1); P.hitT = 0.4; }
+    }
   }
   // ---------- state ----------
   function roomKey() { if (Interiors.inside) return 'i:' + Interiors.roomId; if (Apt.inside) return 'a:' + S.id; if (typeof Shift !== 'undefined' && Shift.inCell) return 's:' + S.id; return ''; }
   function pack() {
     const r = Player.rig; if (!r) return null; const q = r.mesh.quaternion; const R2 = v => Math.round(v * 100) / 100;
-    const s = { x: R2(Player.pos.x), y: R2(Player.pos.y), z: R2(Player.pos.z), q: [R2(q.x), R2(q.y), R2(q.z), R2(q.w)], hy: R2(r.mesh.position.y - Player.pos.y), h: G.hero, r: roomKey(), b: [], hp: R2(r.bones.hips.position.y), v: Math.round(Player.vel.length()), m: micOn() && micLevel > 0.04 ? 1 : 0 };
+    const s = { x: R2(Player.pos.x), y: R2(Player.pos.y), z: R2(Player.pos.z), q: [R2(q.x), R2(q.y), R2(q.z), R2(q.w)], hy: R2(r.mesh.position.y - Player.pos.y), h: G.hero, r: roomKey(), b: [], hp: R2(r.bones.hips.position.y), hl: Math.round(Player.hp), pv: S.pvp ? 1 : 0, v: Math.round(Player.vel.length()), m: micOn() && micLevel > 0.04 ? 1 : 0 };
     for (const n of NET_BONES) { const e = r.bones[n].rotation; s.b.push(R2(e.x), R2(e.y), R2(e.z)); }
     if (G.hero === 'thread' && Thread.swing) { const a = Thread.swing.anchor; s.a = [R2(a.x), R2(a.y), R2(a.z)]; }
     return s;
@@ -11868,7 +11884,7 @@ const Net = (() => {
       }
       if (S.heroSent !== G.hero) { S.heroSent = G.hero; track(); }
     }
-    updateAvatars(rdt); listener(); hud();
+    if (S.subscribed) pvp(rdt); updateAvatars(rdt); listener(); hud();
   }
   function hud() {
     if (!badge) return; const n = peers.size; const show = S.started && (G.mode === 'play' || G.mode === 'phone');
@@ -11900,6 +11916,7 @@ const Net = (() => {
     return `<div class="pc" style="border-left-color:#6dffb0"><h5>One shared city</h5><p>Everyone playing KINETIC drops into the same city. Up to ${NET_CFG.perShard} players share a world; when one fills up, new players open the next world.</p><div class="pm">${S.status.toUpperCase()}${S.shard ? ' · WORLD ' + S.shard : ''} · ${peers.size + 1} here</div></div>
 <div class="pc"><h5>Your name</h5><div class="pact"><input id="net-name" maxlength="20" value="${esc(S.name)}" style="flex:1;padding:6px;background:#0a0e16;border:1px solid #2a3448;color:#fff;font:inherit"><button data-net="name">SAVE</button></div></div>
 <div class="pc"><h5>Voice</h5><p>Proximity voice: players hear you only when they are near you, in the same place (street, or the same building). The further away, the quieter.</p><div class="pact"><button data-net="mic">${mic ? '🎙 MIC ON — TURN OFF' : '🎙 TURN MIC ON'}</button><button data-net="mute">${S.muted ? '🔇 OTHERS MUTED — UNMUTE' : '🔊 MUTE EVERYONE'}</button></div><p class="pdim">N toggles the mic · Y opens text chat</p></div>
+<div class="pc" style="border-left-color:#ff5f6a"><h5>⚔ Player vs player</h5><p>${S.pvp ? 'ON — your attacks hit other players who also have it on, and theirs hit you. A knockout pays $200.' : 'OFF — nobody can hurt you, and you can\'t hurt them.'}</p><div class="pact"><button data-net="pvp">${S.pvp ? 'TURN PVP OFF' : 'TURN PVP ON'}</button></div></div>
 <div class="psec">PLAYERS IN YOUR WORLD</div>${rows || '<div class="pc">Nobody else is here yet. Leave the phone open in another tab, or send a friend the link.</div>'}
 <div class="pc"><div class="pact"><button data-net="toggle">${S.started ? 'GO OFFLINE' : 'GO ONLINE'}</button><button data-net="chat">SEND A MESSAGE</button></div></div>`;
   }
@@ -11911,6 +11928,7 @@ const Net = (() => {
       else if (a === 'name') { const v = String($('net-name').value || '').replace(/[^\w \-.]/g, '').trim().slice(0, 20); if (v) { S.name = v; Store.set('netName', v); track(); Toast.show('NAME SET — ' + esc(v)); } rerender(); }
       else if (a === 'toggle') { if (S.started) { S.off = true; Store.set('netOff', true); stop(); } else { S.off = false; Store.set('netOff', false); start(); } rerender(); }
       else if (a === 'chat') { Phone.close(); openChat(); }
+      else if (a === 'pvp') { S.pvp = !S.pvp; Store.set('netPvp', S.pvp); Toast.show(S.pvp ? '⚔ PVP ON' : 'PVP OFF'); rerender(); }
     });
     el.querySelectorAll('[data-net-go]').forEach(b => b.onclick = () => { const P = peers.get(b.dataset.netGo); if (P && P.last) Phone.setWaypoint(V3(P.last.x, 0, P.last.z), P.name); rerender(); });
   }
@@ -14116,12 +14134,12 @@ const Capes = (() => {
     const rogue = opts.rogue != null ? opts.rogue : Math.random() < 0.16; const team = rogue ? 'rogue' : (opts.team || fpick(['lantern', 'lantern', 'vanguard', 'undertow', 'free']));
     const u = Units.spawn('thug', at.x, 0.03, at.z, { force: true, pal: { torso: '#2a2f3a', legs: '#1a1d24', hood: H.color, arms: '#2a2f3a', hands: '#1a1d22', boots: '#0d0e10', eyes: rogue ? '#ff2a2a' : H.color, belt: '#111', skin: '#b98262' } }); if (!u) return null;
     const name = rogue ? 'ROGUE ' + (A ? A.names[0] : H.name) : fpick(A ? A.names : CALL[hid]);
-    u.cape = { hero: hid, team, rogue, name, hostile: false, spar: false, follow: 0, powT: frnd(2, 5), atkT: 0, wander: null, wanderT: 0, home: at.clone(), calmT: 0, downT: 0, said: 0 };
+    u.cape = { hero: hid, team, rogue, name, hostile: false, spar: false, follow: 0, zipT: 0, powT: frnd(1, 2.5), atkT: 0, wander: null, wanderT: 0, home: at.clone(), calmT: 0, downT: 0, said: 0 };
     u.state = 'cape'; u.hp = u.hp0 = rogue ? 560 : 280; u.aggroR = 0; u.idleNPC = false;
     HeroModels.instance(H.model).then(m => { if (!m || !u.alive) return; if (H.onModel) try { H.onModel(m, true); } catch (e) { } const tint = rogue ? new THREE.Color(0.75, 0.32, 0.36) : A ? new THREE.Color(A.tint).lerp(new THREE.Color(1, 1, 1), 0.35) : null; if (tint) m.root.traverse(o => { if (o.isMesh && o.material) { o.material = o.material.clone(); if (o.material.color) o.material.color.multiply(tint); if (o.material.emissive) { if (rogue) o.material.emissive.setRGB(0.35, 0.02, 0.04); else o.material.emissive.copy(new THREE.Color(A.tint)).multiplyScalar(0.18); } } }); if (A && A.scale) m.root.scale.multiplyScalar(A.scale); scene.add(m.root); u.cape.model = m; u.rig.model = m; u.rig.mesh.material = INVISIBLE_MAT; });
     S.list.push(u); return u;
   }
-  function free(u) { const m = u.cape && u.cape.model; if (m) scene.remove(m.root); S.list = S.list.filter(x => x !== u); }
+  function free(u) { const m = u.cape && u.cape.model; if (m) scene.remove(m.root); if (u.cape && u.cape.orb) for (const o of u.cape.orb) scene.remove(o); S.list = S.list.filter(x => x !== u); }
   function say(u, m, col) { Toast.show('<b style="color:' + (col || TEAMS[u.cape.team].col) + '">' + u.cape.name + ':</b> "' + m + '"'); }
   // ---------- their moves ----------
   function foeOf(u, r) { let best = null, bd = r; for (const o of Units.list) { if (o === u || !o.alive || o.ko) continue; const bad = u.thrall ? (o.gang || (o.cape && o.cape.rogue) || (o.cape && o.cape.hostile)) && !o.thrall : (o.gang && !o.thrall) || (o.thrall && u.cape.hostile) || (!u.cape.rogue && o.cape && o.cape.rogue && !o.thrall); if (!bad) continue; const d = o.pos.distanceTo(u.pos); if (d < bd) { bd = d; best = o; } } return best; }
@@ -14131,9 +14149,30 @@ const Capes = (() => {
     u.action = 'swing'; u.actionT = 0; Audio.punch(1); const f = V3(Math.sin(u.yaw), 0, Math.cos(u.yaw));
     if (!tgt) { tgt = Units.list.find(o => o !== u && o.alive && !o.ko && o.pos.distanceTo(u.pos) < 2.8 && V3().subVectors(o.pos, u.pos).normalize().dot(f) > 0.25); if (!tgt) return; }
     const dmg = u.cape.rogue ? 30 : 24; hitT(u, tgt, tgt === 'player' ? dmg * 0.55 : dmg, f.clone().multiplyScalar(7).add(V3(0, 3.5, 0)));
+    // every hit is a little bit of their power
+    const h = u.cape.hero, from = u.pos.clone().add(V3(0, 1.4, 0)), to = tpos(tgt).clone().add(V3(0, 1.1, 0));
+    if (h === 'thread' || h === 'frost') { tracer(from, to, h === 'frost' ? '#bff8ff' : '#e8ffff'); if (tgt === 'player') S.webT = Math.max(S.webT || 0, 0.6); else tgt.stunT = Math.max(tgt.stunT, 1.2); }
+    else if (h === 'nano' || h === 'titan') { for (let i = 0; i < 2; i++) tracer(from.clone().add(V3(frnd(-0.4, 0.4), frnd(0, 0.5), frnd(-0.4, 0.4))), to, '#ffd36a'); }
+    else if (h === 'shift' || h === 'phantom') { tracer(from.clone().add(V3(0, 0.3, 0)), to, '#c8a8ff'); if (tgt === 'player') S.psiT = Math.max(S.psiT || 0, 0.5); }
+    else if (h === 'kinetic' || h === 'medic') FX.ring(to.clone(), 1.6, new THREE.Color('#46f0ff'), 24);
+    else if (h === 'speed' || h === 'volt') FX.sparks(to.clone(), 12, 0.6, new THREE.Color(h === 'volt' ? '#7fe8ff' : '#ffb347').multiplyScalar(1.8));
+    else if (h === 'blaze') FX.sparks(to.clone(), 12, 0.6, new THREE.Color(2.6, 0.9, 0.3));
+  }
+  // when they fight you, every hero fights like themselves
+  const RANGE = { thread: 13, frost: 12, shift: 15, phantom: 9, nano: 8, titan: 6, kinetic: 11, medic: 10, blaze: 14, volt: 12, speed: 4 };
+  function vsPlayer(u) {
+    const C = u.cape, h = C.hero, p = u.pos, eye = p.clone().add(V3(0, 1.5, 0)), me = Player.pos.clone().add(V3(0, 1.1, 0)), col = C.rogue ? '#ff3b4f' : ARCH[h] ? ARCH[h].tint : HEROES[h].color; const dmg = C.rogue ? 1.3 : 1;
+    C.powT = C.rogue ? frnd(0.9, 1.5) : frnd(1.2, 2.0); u.action = 'swing'; u.actionT = 0;
+    if (h === 'thread' || h === 'frost') { tracer(eye, me, h === 'frost' ? '#bff8ff' : '#e8ffff'); S.webT = 2.2; Player.hurt(8 * dmg, p, 'snare'); Toast.show('🕸 <b>' + C.name + '</b> WEBBED YOU — MASH SPACE', 'heat'); }
+    else if (h === 'nano' || h === 'titan') { if (Math.random() < 0.5) { for (let i = 0; i < 4; i++) Timers.after(i * 0.12, () => { if (!u.alive || u.ko) return; tracer(eye.clone().add(V3(frnd(-0.6, 0.6), frnd(0, 0.8), frnd(-0.6, 0.6))), me.clone().add(V3(frnd(-0.4, 0.4), frnd(-0.3, 0.3), frnd(-0.4, 0.4))), '#ffd36a'); Player.hurt(5 * dmg, p, 'nano'); }); Toast.show('⬡ <b>' + C.name + '</b> — NANO BLADE VOLLEY', 'heat'); } else { FX.ring(p.clone().add(V3(0, 1, 0)), 8, new THREE.Color(col), 70); if (Player.pos.distanceTo(p) < 9) { Player.hurt(14 * dmg, p, 'nano'); Player.knock && Player.knock(V3().subVectors(Player.pos, p).setY(0).normalize().multiplyScalar(14).add(V3(0, 6, 0))); } } }
+    else if (h === 'shift' || h === 'phantom') { tracer(eye, me, '#c8a8ff'); S.psiT = 1.8; Player.hurt(12 * dmg, p, 'psi'); Toast.show('🧠 <b>' + C.name + '</b> IS IN YOUR HEAD', 'heat'); }
+    else if (h === 'kinetic' || h === 'medic') { tracer(eye, me, '#46f0ff'); Player.knock && Player.knock(V3(0, 13, 0)); FX.glow(me.clone(), 1.2, 0.4, 1.8, 2.4, 0.3); Timers.after(0.85, () => { if (!u.alive || u.ko) return; Player.knock && Player.knock(V3(0, -20, 0)); Player.hurt(16 * dmg, p, 'tk'); FX.ring(Player.pos.clone(), 3, new THREE.Color('#46f0ff'), 30); }); Toast.show('✋ <b>' + C.name + '</b> LIFTS YOU WITH HIS MIND', 'heat'); }
+    else if (h === 'speed' || h === 'volt') { for (let i = 0; i < 3; i++) Timers.after(i * 0.25, () => { if (!u.alive || u.ko) return; const a = frnd(0, TAU); FX.sparks(Player.pos.clone().add(V3(Math.cos(a), 1, Math.sin(a))), 10, 0.6, new THREE.Color(col).multiplyScalar(1.8)); Player.hurt(6 * dmg, p, 'blitz'); }); }
+    else if (h === 'blaze') { const to = Player.pos.clone(); tracer(eye, me, '#ff8a3a'); Timers.after(0.3, () => { if (u.alive) { Explosions.blast(to, 4, 0.6, u); } }); }
+    else power(u, 'player');
   }
   function power(u, tgt) {
-    const C = u.cape; const col = new THREE.Color(C.rogue ? '#ff3b4f' : ARCH[C.hero] ? ARCH[C.hero].tint : HEROES[C.hero].color); const p = u.pos; const f = V3(Math.sin(u.yaw), 0, Math.cos(u.yaw)); C.powT = C.rogue ? frnd(3, 5) : frnd(5, 8); u.action = 'swing'; u.actionT = 0;
+    const C = u.cape; const col = new THREE.Color(C.rogue ? '#ff3b4f' : ARCH[C.hero] ? ARCH[C.hero].tint : HEROES[C.hero].color); const p = u.pos; const f = V3(Math.sin(u.yaw), 0, Math.cos(u.yaw)); C.powT = C.rogue ? frnd(1, 1.8) : frnd(1.4, 2.4); u.action = 'swing'; u.actionT = 0;
     const near = r => [...Units.list.filter(o => o !== u && o.alive && !o.ko && o.pos.distanceTo(p) < r && (u.thrall ? !o.thrall && (o.gang || o.cape) : (o.gang || (tgt && tgt !== 'player' && o === tgt)))), ...(tgt === 'player' && Player.pos.distanceTo(p) < r ? ['player'] : [])];
     if (C.hero === 'blaze') { const o = tgt || near(20)[0]; if (o) { tracer(p.clone().add(V3(0, 1.4, 0)), tpos(o).clone().add(V3(0, 1, 0)), '#ff8a3a'); FX.ring(tpos(o).clone().add(V3(0, 0.5, 0)), 4, col, 40); for (const x of near(24)) if (tpos(x).distanceTo(tpos(o)) < 4.5) hitT(u, x, x === 'player' ? 14 : 30, V3(0, 6, 0)); } }
     else if (C.hero === 'frost') { FX.ring(p.clone().add(V3(0, 0.5, 0)), 8, col, 60); for (const o of near(8)) { if (o === 'player') { Player.hurt(8, p, 'ice'); Player.vel.multiplyScalar(0.2); } else { o.stunT = Math.max(o.stunT, 3.5); S.npc = true; Units.hit(o, 14, null, 'snare', 3.5); S.npc = false; } } }
@@ -14145,6 +14184,8 @@ const Capes = (() => {
     else if (C.hero === 'nano') { FX.ring(p.clone().add(V3(0, 1, 0)), 6, col, 60); for (const o of near(6.5)) hitT(u, o, o === 'player' ? 16 : 30, V3().subVectors(tpos(o), p).setY(0).normalize().multiplyScalar(10).add(V3(0, 6, 0))); }
     else if (C.hero === 'thread') { const o = tgt || near(22)[0]; if (o) { tracer(p.clone().add(V3(0, 1.4, 0)), tpos(o).clone().add(V3(0, 1, 0)), C.rogue ? '#ff8a8a' : '#bff8ff'); if (o === 'player') { Player.hurt(10, p, 'snare'); } else { o.stunT = Math.max(o.stunT, 4); S.npc = true; Units.hit(o, 12, null, 'snare', 4); S.npc = false; } } }
     else if (C.hero === 'shift') { const o = tgt || near(30)[0]; if (o) { tracer(p.clone().add(V3(0, 1.6, 0)), tpos(o).clone().add(V3(0, 1.6, 0)), C.rogue ? '#ff6a8a' : '#c8a8ff'); hitT(u, o, o === 'player' ? 15 : 32, V3(0, 1.5, 0)); } }
+    else if (C.hero === 'kinetic') { // telekinesis: lift them into the air, then slam them down
+      const list = near(16).slice(0, 3); for (const o of list) { if (o === 'player') { Player.knock && Player.knock(V3(0, 12, 0)); Timers.after(0.8, () => { Player.hurt(16, p, 'tk'); }); continue; } tracer(p.clone().add(V3(0, 1.6, 0)), o.pos.clone().add(V3(0, 1.4, 0)), '#46f0ff'); S.npc = true; Units.hit(o, 4, V3(0, 14, 0), 'tk', 3); S.npc = false; Timers.after(0.8, () => { if (o.alive) { S.npc = true; Units.hit(o, 32, V3(0, -22, 0), 'slam', 2); S.npc = false; FX.ring(o.pos.clone(), 3, col, 30); } }); } FX.glow(p.clone().add(V3(0, 1.6, 0)), 1.2, 0.4, 1.8, 2.4, 0.2); }
     else { FX.ring(p.clone().addScaledVector(f, 2), 4, col, 50); for (const o of near(10)) if (V3().subVectors(tpos(o), p).setY(0).normalize().dot(f) > 0.3) hitT(u, o, o === 'player' ? 12 : 20, f.clone().multiplyScalar(14).add(V3(0, 5, 0))); }
     Audio.whoosh && Audio.whoosh();
   }
@@ -14157,18 +14198,34 @@ const Capes = (() => {
     if (C.rogue && !C.hostile && dist < 24 && G.mode === 'play') { C.hostile = true; Hud.banner(C.name, 'A HERO GONE BAD — AND THEY\'VE SEEN YOU'); say(u, fpick(['There can only be one of us.', 'They made me better than you.', 'I\'ve been waiting for this.']), '#ff3b4f'); }
     let tgt = null;
     if (C.hostile) { tgt = 'player'; if (dist > 70) { C.calmT += dt; if (C.calmT > 15 && !C.rogue) { C.hostile = false; C.spar = false; C.calmT = 0; } } else C.calmT = 0; }
-    else { tgt = foeOf(u, C.follow > 0 ? 22 : 20); }
+    else { tgt = foeOf(u, C.follow > 0 ? 26 : 45); }
+    if (tgt === 'player') {
+      const tp = Player.pos, d = Math.hypot(tp.x - u.pos.x, tp.z - u.pos.z); u.faceYaw = Math.atan2(tp.x - u.pos.x, tp.z - u.pos.z); const R = RANGE[C.hero] || 6;
+      if (C.powT <= 0 && d < 32) { vsPlayer(u); Units.step(u, 0, 0, dt); return 0; }
+      const reach = ['thread', 'frost', 'shift', 'phantom', 'nano', 'titan', 'kinetic', 'medic', 'blaze', 'volt'].includes(C.hero) ? 20 : 2.2;
+      if (d < reach && C.atkT <= 0) { C.atkT = C.rogue ? 0.6 : 0.85; attack(u, 'player'); }
+      if (d > R + 3) return Units.moveTo(u, tp, speedOf(u), dt);
+      if (d < R - 3 && R > 5) { const away = u.pos.clone().add(V3().subVectors(u.pos, tp).setY(0).setLength(6)); return Units.moveTo(u, away, speedOf(u) * 0.8, dt); }
+      const side = V3(Math.cos(u.faceYaw), 0, -Math.sin(u.faceYaw)).multiplyScalar(Math.sin(G.time * 0.8 + u.uid) > 0 ? 3 : -3); return Units.moveTo(u, u.pos.clone().add(side), 3.5, dt);
+    }
     if (tgt) {
       const tp = tpos(tgt); const d = Math.hypot(tp.x - u.pos.x, tp.z - u.pos.z); u.faceYaw = Math.atan2(tp.x - u.pos.x, tp.z - u.pos.z);
-      if (C.powT <= 0 && d < (['shift', 'thread', 'blaze', 'volt', 'phantom'].includes(C.hero) ? 22 : 9)) { power(u, tgt); Units.step(u, 0, 0, dt); return 0; }
+      if (C.powT <= 0 && d < (['shift', 'thread', 'blaze', 'volt', 'phantom', 'kinetic'].includes(C.hero) ? 22 : C.hero === 'speed' ? 14 : 10)) { power(u, tgt); Units.step(u, 0, 0, dt); return 0; }
+      C.zipT -= dt; if ((C.hero === 'thread' || C.hero === 'frost') && d > 10 && C.zipT <= 0) { C.zipT = 2.2; const to = u.pos.clone().lerp(tp, Math.min(0.75, 12 / d)); if (Nav.free(to.x, to.z)) { tracer(u.pos.clone().add(V3(0, 1.4, 0)), to.clone().add(V3(0, 3, 0)), '#bff8ff'); const t = u.body.translation(); u.body.setTranslation({ x: to.x, y: t.y, z: to.z }, true); u.body.setNextKinematicTranslation({ x: to.x, y: t.y, z: to.z }); u.pos.set(to.x, u.pos.y, to.z); } }
       if (d > 2.1) return Units.moveTo(u, tp, speedOf(u), dt);
       if (C.atkT <= 0) { C.atkT = C.rogue ? 0.55 : 0.7; attack(u, tgt); }
       Units.step(u, 0, 0, dt); return 0;
     }
     if (C.follow > 0) { C.follow -= dt; if (C.follow <= 0) say(u, 'That\'s my shift done. Good working with you.'); if (dist > 5) return Units.moveTo(u, Player.pos, Math.max(speedOf(u), dist > 14 ? 11 : 6), dt); Units.step(u, 0, 0, dt); return 0; }
     // patrol around their beat
-    C.wanderT -= dt; if (!C.wander || C.wanderT <= 0 || u.pos.distanceTo(C.wander) < 3) { C.wanderT = frnd(10, 22); const q = freeSpot(V3(C.home.x + frnd(-45, 45), 0, C.home.z + frnd(-45, 45)), 0, 10); C.wander = q || C.home.clone(); }
-    return Units.moveTo(u, C.wander, C.hero === 'speed' && Math.random() < 0.002 ? 14 : 3.4, dt);
+    C.wanderT -= dt; if (!C.wander || C.wanderT <= 0 || u.pos.distanceTo(C.wander) < 3) { C.wanderT = frnd(10, 22); const q = freeSpot(V3(C.home.x + frnd(-90, 90), 0, C.home.z + frnd(-90, 90)), 0, 10); C.wander = q || C.home.clone(); }
+    // on patrol they travel with their powers and show them off
+    C.showT = (C.showT == null ? frnd(2, 5) : C.showT) - dt; const h = C.hero, far = u.pos.distanceTo(C.wander);
+    if (C.showT <= 0) { C.showT = frnd(5, 9); u.yaw = u.faceYaw = Math.atan2(C.wander.x - u.pos.x, C.wander.z - u.pos.z); S.npc = true; power(u, null); S.npc = false; C.powT = Math.min(C.powT, 1); }
+    C.zipT -= dt; const hop = (h === 'thread' || h === 'frost') ? 14 : (h === 'shift' || h === 'phantom') ? 10 : 0;
+    if (hop && far > 8 && C.zipT <= 0) { C.zipT = h === 'thread' || h === 'frost' ? 1.6 : 3.5; const to = u.pos.clone().lerp(C.wander, Math.min(1, hop / far)); if (Nav.free(to.x, to.z)) { if (h === 'thread' || h === 'frost') tracer(u.pos.clone().add(V3(0, 1.4, 0)), to.clone().add(V3(0, 4, 0)), '#bff8ff'); else FX.glow(u.pos.clone().add(V3(0, 1, 0)), 1, 0.8, 0.6, 2.2, 0.2); const t = u.body.translation(); u.body.setTranslation({ x: to.x, y: t.y, z: to.z }, true); u.body.setNextKinematicTranslation({ x: to.x, y: t.y, z: to.z }); u.pos.set(to.x, u.pos.y, to.z); } }
+    const pace = h === 'speed' || h === 'volt' ? 15 : h === 'nano' || h === 'titan' ? 6 : h === 'kinetic' || h === 'medic' || h === 'blaze' ? 7 : 5;
+    return Units.moveTo(u, C.wander, pace, dt);
   }
   // ---------- being hit / going down ----------
   function onHit(u, dmg, cause) {
@@ -14200,11 +14257,13 @@ const Capes = (() => {
   // ---------- frame ----------
   function update(dt) {
     const play = G.mode === 'play';
-    S.list = S.list.filter(u => { if (!u.alive || !Units.list.includes(u)) { if (u.cape.model) scene.remove(u.cape.model.root); return false; } return true; });
-    for (const u of S.list) { const C = u.cape; if (C.model) { try { HeroModels.sync(u.rig); } catch (e) { scene.remove(C.model.root); C.model = null; u.rig.model = null; u.rig.mesh.material = CHAR_MAT; } }
+    S.list = S.list.filter(u => { if (!u.alive || !Units.list.includes(u)) { if (u.cape.orb) for (const o of u.cape.orb) scene.remove(o); if (u.cape.model) scene.remove(u.cape.model.root); return false; } return true; });
+    for (const u of S.list) { const C = u.cape; if (!u.ko && u.pos.distanceTo(Player.pos) < 90) flair(u, dt); if (C.model) { try { HeroModels.sync(u.rig); } catch (e) { scene.remove(C.model.root); C.model = null; u.rig.model = null; u.rig.mesh.material = CHAR_MAT; } }
       if (u.ko && !u.thrall) { C.downT += dt; if (C.downT > 8 && (C.spar || u.pos.distanceTo(Player.pos) > 40)) { if (C.spar) { const n = spawn({ at: freeSpot(u.pos.clone().setY(0), 1, 4), hero: C.hero, team: C.team, rogue: false }); if (n) { n.cape.name = C.name; n.hp = n.hp0 * 0.6; say(n, 'Rematch some time.'); } removeObj(u); } else if (C.downT > 30) { removeObj(u); } } }
       if (!u.thrall && !u.ko && u.pos.distanceTo(Player.pos) > 280 && C.follow <= 0) removeObj(u); }
     if (!play) return;
+    if (S.webT > 0) { S.webT -= dt; Player.vel.x *= 0.05; Player.vel.z *= 0.05; Hud.hint('🕸 WEBBED — MASH SPACE ' + '█'.repeat(Math.ceil(S.webT * 4)), 'bad'); if (Input.pressedKey('Space')) S.webT -= 0.35; }
+    if (S.psiT > 0) { S.psiT -= dt; Player.yaw += Math.sin(G.time * 13) * dt * 1.6; if (finalPass.uniforms.uPsi) finalPass.uniforms.uPsi.value = Math.max(finalPass.uniforms.uPsi.value, Math.min(1, S.psiT)); }
     // keep a handful of capes around the city
     S.spawnT -= dt; const want = Apt.inside || Heists.cell ? 0 : 5;
     if (S.spawnT <= 0) { S.spawnT = frnd(6, 14); if (S.list.filter(u => !u.thrall).length < want) spawn(); }
@@ -14212,6 +14271,15 @@ const Capes = (() => {
     if (S.talk) { const u = S.talk.u; if (!u.alive || u.ko || u.pos.distanceTo(Player.pos) > 6) closeTalk(); else { G.tClaim = G.time; for (const k of [1, 2, 3, 4]) if (Input.pressedKey('Digit' + k)) { choose(k); break; } if (Input.pressedKey('Escape') || Input.pressedKey('KeyT')) closeTalk(); } }
     else if (!Apt.inside && G.tClaim !== G.time) { const u = S.list.find(x => !x.ko && !x.thrall && !x.cape.hostile && x.pos.distanceTo(Player.pos) < 3.2); if (u) { G.tClaim = G.time; Hud.hint('T — TALK TO ' + u.cape.name + ' (' + TEAMS[u.cape.team].name + ')', 'ok'); if (Input.pressedKey('KeyT')) openTalk(u); } }
     tags();
+  }
+  function flair(u, dt) {
+    const C = u.cape, mv = (u.speedNow || 0) > 1.5, h = C.hero, col = C.rogue ? new THREE.Color(2.4, 0.4, 0.5) : null;
+    if ((h === 'speed' || h === 'volt') && mv && Math.random() < 0.7) FX.sparks(u.pos.clone().add(V3(0, 0.9, 0)), 2, 0.25, col || new THREE.Color(h === 'volt' ? '#7fe8ff' : '#ffb347').multiplyScalar(1.8));
+    else if ((h === 'nano' || h === 'titan') && Math.random() < dt * 4) FX.sparks(u.pos.clone().add(V3(frnd(-0.5, 0.5), frnd(0.4, 1.8), frnd(-0.5, 0.5))), 2, 0.2, col || new THREE.Color(2.2, 1.7, 0.7));
+    else if ((h === 'shift' || h === 'phantom') && Math.random() < dt * 2) FX.glow(u.pos.clone().add(V3(0, 1.7, 0)), 0.6, 1.4, 0.9, 2.4, 0.15);
+    else if (h === 'blaze' && Math.random() < dt * 5) FX.sparks(u.pos.clone().add(V3(0, 1.2, 0)), 2, 0.3, new THREE.Color(2.6, 0.9, 0.3));
+    if (h === 'kinetic' || h === 'medic') { if (!C.orb) { C.orb = []; for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 0.32), new THREE.MeshStandardMaterial({ color: 0x6a6a72, roughness: 0.8, emissive: new THREE.Color(h === 'medic' ? '#6dffb0' : '#46f0ff').multiplyScalar(0.35) })); scene.add(m); C.orb.push(m); } }
+      C.orb.forEach((m, i) => { const a = G.time * 1.6 + i * TAU / 3; m.position.set(u.pos.x + Math.cos(a) * 1.3, u.pos.y + 1.4 + Math.sin(G.time * 2 + i) * 0.25, u.pos.z + Math.sin(a) * 1.3); m.rotation.set(a, a * 0.7, 0); m.visible = !u.ko; }); }
   }
   // name tags over their heads
   function tags() {
@@ -14228,7 +14296,7 @@ const Capes = (() => {
 #capetalk{position:fixed;left:50%;bottom:120px;transform:translateX(-50%);z-index:40;display:none;min-width:420px;max-width:92vw;padding:14px 18px;background:rgba(6,10,18,.92);border:1px solid rgba(255,255,255,.18);border-radius:10px;font:600 13px var(--sans,sans-serif);color:#e8f0ff}#capetalk .ct-h{font:800 13px var(--mono,monospace);letter-spacing:.08em}#capetalk .ct-h span{opacity:.65;font-size:10px}#capetalk .ct-l{margin:10px 0 12px;font-style:italic;font-size:15px}#capetalk .ct-o{display:flex;flex-wrap:wrap;gap:6px}#capetalk button{flex:1;min-width:120px;padding:7px 8px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.2);color:#fff;font:700 11px var(--mono,monospace);cursor:pointer;border-radius:6px}#capetalk button:hover{background:rgba(255,255,255,.16)}`;
     document.head.appendChild(css); const el = document.createElement('div'); el.id = 'capetalk'; document.body.appendChild(el);
   }
-  function reset() { closeTalk(); for (const u of [...S.list]) { if (u.cape.model) scene.remove(u.cape.model.root); if (u.alive && Units.list.includes(u)) try { removeObj(u); } catch (e) { } } S.list = []; for (const t of S.tags) t.style.display = 'none'; }
+  function reset() { closeTalk(); for (const u of [...S.list]) { if (u.cape.orb) for (const o of u.cape.orb) scene.remove(o); if (u.cape.model) scene.remove(u.cape.model.root); if (u.alive && Units.list.includes(u)) try { removeObj(u); } catch (e) { } } S.list = []; for (const t of S.tags) t.style.display = 'none'; }
   return { S, spawn, drive, onHit, down, attack, power, update, dom, reset, TEAMS, ARCH, cls, get npc() { return S.npc; }, set npc(v) { S.npc = v; } };
 })();
 
