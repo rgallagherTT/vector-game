@@ -3179,6 +3179,7 @@ const Splashes = (() => {
 // explosions: damage, impulses, light flash, decals
 const Explosions = {
   blast(p, radius, scale = 1, source) {
+    if (typeof Shared !== 'undefined') Shared.boom(p, radius, scale);
     FX.explosion(p, scale); Audio.explosion(p, scale); Replay.logEvent('boom', p, scale); Shake.at(p, 0.9 * scale, 70);
     const fl = LightPool.addDynamic({ pos: p.clone().add(V3(0, 2, 0)), color: new THREE.Color(0xffa050), intensity: 2600 * scale, range: 45, kind: 'flash', priority: 10 });
     Timers.after(0.35, () => LightPool.remove(fl));
@@ -8365,7 +8366,7 @@ const Crimes = (() => {
     list.push(C);
     const dist = Math.round(at.distanceTo(Player.pos));
     Toast.show(`📱 CRIME IN PROGRESS — <b>${T.name}</b> · ${districtAt(at.x, at.z).name} · ${dist} m`, 'heat'); Audio.ui(1.3);
-    return C;
+    if (typeof Shared !== 'undefined') Shared.spawned('cr', C); return C;
   }
   function finish(C, ok) {
     C.done = true; Beacons.remove(C.beacon); if (C.light) LightPool.remove(C.light);
@@ -8383,7 +8384,7 @@ const Crimes = (() => {
     if (G.mode !== 'play') return;
     spawnT -= dt;
     const can = !Apt.inside && !(typeof Shift !== 'undefined' && Shift.inCell) && Heat.level <= 2 && Player.pos.y > -1.5;
-    if (spawnT <= 0) { spawnT = frnd(30, 55) * (G.career ? 1 : 1.6); if (can && list.filter(c => !c.done).length < (G.career ? 2 : 1)) spawn(fpick(['mugging', 'mugging', 'robbery', 'turf'])); }
+    if (spawnT <= 0) { spawnT = frnd(30, 55) * (G.career ? 1 : 1.6); if (can && !(typeof Shared !== 'undefined' && Shared.follower) && list.filter(c => !c.done).length < (G.career ? 2 : 1)) spawn(fpick(['mugging', 'mugging', 'robbery', 'turf'])); }
     for (let i = list.length - 1; i >= 0; i--) {
       const C = list[i]; if (C.done) { list.splice(i, 1); continue; }
       const up = C.units.filter(u => u.alive && !u.ko && !isDyn(u) || (u.alive && !u.ko && isDyn(u)));
@@ -10685,7 +10686,7 @@ const DayNight = (() => {
   S.label = () => { const h = Math.floor(hour), m = Math.floor((hour - h) * 60); return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0'); };
   S.update = (rdt) => {
     // daylight lasts ~16 real minutes, the night ~3
-    const isDay = hour > 6 && hour < 19.5; hour += rdt * (isDay ? 13.5 / 960 : 10.5 / 180); if (hour >= 24) hour -= 24;
+    hour = 14.5; // always day
     saveT -= rdt; if (saveT <= 0) { saveT = 10; Store.set('tod', hour); }
     const el = Math.sin((hour - 6.5) / 13 * Math.PI); // > 0 while the sun is up (6:30 – 19:30)
     S.day = smooth(clamp((el + 0.08) / 0.3, 0, 1)); S.night = 1 - S.day; S.dusk = clamp(1 - Math.abs(el) * 4, 0, 1) * (el > -0.15 ? 1 : 0);
@@ -11756,6 +11757,7 @@ const Net = (() => {
     if (m.t === 'st') { if (!P.dc || P.dc.readyState !== 'open') onState(P, m.s); }
     else if (m.t === 'chat') { const txt = esc(String(m.text || '').slice(0, 120)); Toast.show('💬 <b>' + esc(P.name) + ':</b> ' + txt, 'big'); if (G.career) Phone.message('💬 ' + P.name, txt, '#9ab0ff'); P.bubble = { text: String(m.text || '').slice(0, 60), t: 6 }; if (P.av) P.av.tagKey = ''; }
     else if (m.t === 'emote') { P.emote = { k: m.k, t: 2.5 }; }
+    else if (m.t === 'w') { if (typeof Shared !== 'undefined') Shared.recv(m); }
   }
   // ---------- state ----------
   function roomKey() { if (Interiors.inside) return 'i:' + Interiors.roomId; if (Apt.inside) return 'a:' + S.id; if (typeof Shift !== 'undefined' && Shift.inCell) return 's:' + S.id; return ''; }
@@ -11913,7 +11915,7 @@ const Net = (() => {
     el.querySelectorAll('[data-net-go]').forEach(b => b.onclick = () => { const P = peers.get(b.dataset.netGo); if (P && P.last) Phone.setWaypoint(V3(P.last.x, 0, P.last.z), P.name); rerender(); });
   }
   function markers() { const out = []; for (const P of peers.values()) if (P.last && !P.last.r) out.push({ x: P.last.x, z: P.last.z, c: HEROES[P.last.h] ? HEROES[P.last.h].color : '#fff', name: P.name }); return out; }
-  return { S, peers, start, stop, update, dom, html, bind, markers, toggleMic, sendChat, get online() { return S.status === 'online'; }, get mic() { return !!mic; } };
+  return { S, peers, start, stop, update, dom, html, bind, markers, toggleMic, sendChat, world(m) { bsend(Object.assign({ t: 'w', from: S.id }, m)); }, get isHost() { for (const k of peers.keys()) if (k < S.id) return false; return true; }, get online() { return S.status === 'online'; }, get mic() { return !!mic; } };
 })();
 
 // §ACTIVITIES ------------------------------------------------------------------------------
@@ -12409,7 +12411,7 @@ const Cortex = (() => {
     take(t, m.kind);
   }
   function take(t, kind) {
-    S.will -= 15; t.thrall = true; t.thrallKind = kind; t.angry = false; if (kind === 'unit') { t.state = 'thrall'; t.job = t.job || null; } if (t.cape) { t.cape.hostile = false; t.cape.spar = false; t.cape.follow = 0; Toast.show('🧠 <b>' + t.cape.name + '</b> IS YOURS — LMB punch · Q their power (' + HEROES[t.cape.hero].name + ')', 'big'); }
+    S.will -= 15; t.thrall = true; t.thrallKind = kind; t.angry = false; if (kind === 'unit') { t.state = 'thrall'; t.job = t.job || null; } if (t.cape) { t.cape.hostile = false; t.cape.spar = false; t.cape.follow = 0; Toast.show('🧠 <b>' + t.cape.name + '</b> IS YOURS — LMB punch · Q their power (' + Capes.cls(t.cape) + ')', 'big'); }
     S.thralls.push(t); S.cur = t; S.free = false; CamRig.follow = t.pos; Tut.done('dominate'); Audio.heatUp(1); FX.glow(t.pos.clone().add(V3(0, 1.7, 0)), 1.6, 1.6, 0.9, 2.6, 0.2);
     if (!t.cape) Toast.show('<b>DOMINATED</b> · WASD walk · LMB fight · RMB take another · Z switch mind (or back to you) · 1 all on autopilot · R let go', 'big');
     if (S.thralls.length >= 3) Challenges.flag('cxChain3');
@@ -12437,9 +12439,9 @@ const Cortex = (() => {
   function drive(u, dt) {
     u.action = null;
     if (u === S.cur && !S.astral && !S.free) {
-      const w = wish(); const sp = (Input.down('sprint') ? 6.2 : 3.6) * (u.def.speed > 4 ? 1.1 : 1) * (u.cape ? (u.cape.hero === 'speed' ? 3 : 1.7) : 1);
+      const w = wish(); const sp = (Input.down('sprint') ? 6.2 : 3.6) * (u.def.speed > 4 ? 1.1 : 1) * (u.cape ? (u.cape.hero === 'speed' || u.cape.hero === 'volt' ? 3 : 1.7) : 1);
       if (w.lengthSq() > 0.01) { Units.step(u, w.x * sp * dt, w.z * sp * dt, dt); u.faceYaw = Math.atan2(w.x, w.z); } else { Units.step(u, 0, 0, dt); u.faceYaw = Player.yaw + Math.PI; }
-      if (u.cape) { u.cape.powT -= dt; u.cape.atkT -= dt; if (Input.tap('grab') && u.cape.atkT <= 0) { u.cape.atkT = 0.3; u.faceYaw = Player.yaw + Math.PI; u.yaw = u.faceYaw; Capes.npc = true; Capes.attack(u, null); Capes.npc = false; } if (Input.tap('push')) { if (u.cape.powT > 0) Toast.show(HEROES[u.cape.hero].name + ' POWER · ' + Math.ceil(u.cape.powT) + ' s', 'heat'); else { u.faceYaw = Player.yaw + Math.PI; u.yaw = u.faceYaw; Capes.npc = true; Capes.power(u, null); Capes.npc = false; u.cape.powT = 3; } } }
+      if (u.cape) { u.cape.powT -= dt; u.cape.atkT -= dt; if (Input.tap('grab') && u.cape.atkT <= 0) { u.cape.atkT = 0.3; u.faceYaw = Player.yaw + Math.PI; u.yaw = u.faceYaw; Capes.npc = true; Capes.attack(u, null); Capes.npc = false; } if (Input.tap('push')) { if (u.cape.powT > 0) Toast.show(Capes.cls(u.cape) + ' POWER · ' + Math.ceil(u.cape.powT) + ' s', 'heat'); else { u.faceYaw = Player.yaw + Math.PI; u.yaw = u.faceYaw; Capes.npc = true; Capes.power(u, null); Capes.npc = false; u.cape.powT = 3; } } }
       else if (Input.tap('grab')) attack(u);
       return w.lengthSq() > 0.01 ? sp : 0;
     }
@@ -13256,6 +13258,12 @@ const VILLAIN_DEFS = {
   voltstrike: { name: 'VOLTSTRIKE', title: 'living storm', color: '#7fe8ff', pal: { torso: '#10202c', legs: '#0a1218', helmet: '#7fe8ff', visor: '#ffffff', chevron: '#7fe8ff', band: '#7fe8ff', boots: '#050a0e', skin: '#c58c6a' }, hp: 820, dmgMul: 0.7, scale: 1.15, weak: 'his capacitor pack overheats after a blink' },
   ironclad: { name: 'IRONCLAD', title: 'walking fortress', color: '#ffb060', pal: { torso: '#3a3a40', legs: '#2a2a30', helmet: '#4a4a52', visor: '#ff8a2a', chevron: '#ff8a2a', band: '#ff8a2a', boots: '#18181c', skin: '#9a6a4a' }, hp: 1300, dmgMul: 0.42, scale: 1.6, weak: 'the seam under the left arm plate' },
   hexweaver: { name: 'HEXWEAVER', title: 'the summoner', color: '#c87aff', pal: { torso: '#2a1038', legs: '#1a0828', helmet: '#3a1450', visor: '#e0a0ff', chevron: '#c87aff', band: '#c87aff', boots: '#100418', skin: '#d8b090' }, hp: 760, dmgMul: 0.8, scale: 1.1, weak: 'the shield drops for a heartbeat when a follower falls' },
+  inferna: { name: 'INFERNA', title: 'the city burns', color: '#ff6a2a', pal: { torso: '#3a1008', legs: '#200804', helmet: '#5a1a08', visor: '#ffb02a', chevron: '#ff6a2a', band: '#ff6a2a', boots: '#100402', skin: '#c58c6a' }, hp: 900, dmgMul: 0.7, scale: 1.15, weak: 'she has to vent heat after every firestorm' },
+  cryostar: { name: 'CRYOSTAR', title: 'absolute zero', color: '#bfe8ff', pal: { torso: '#18283a', legs: '#101a26', helmet: '#d8f0ff', visor: '#7fd8ff', chevron: '#bfe8ff', band: '#bfe8ff', boots: '#08101a', skin: '#e0c0a8' }, hp: 880, dmgMul: 0.72, scale: 1.12, weak: 'the core on his chest cracks after a freeze wave' },
+  titanus: { name: 'TITANUS', title: 'the colossus', color: '#ffd36a', pal: { torso: '#4a3a20', legs: '#3a2c18', helmet: '#5a4a28', visor: '#ffd36a', chevron: '#ffd36a', band: '#ffd36a', boots: '#1a140a', skin: '#8a5a3a' }, hp: 1700, dmgMul: 0.38, scale: 2.2, weak: 'his knees lock for a moment after a stomp' },
+  nullshade: { name: 'NULLSHADE', title: 'the dark between', color: '#8a6aff', pal: { torso: '#0a0814', legs: '#06040c', helmet: '#120e24', visor: '#8a6aff', chevron: '#8a6aff', band: '#8a6aff', boots: '#020104', skin: '#6a5a7a' }, hp: 720, dmgMul: 0.8, scale: 1.05, weak: 'after a shadow step he flickers — solid and slow' },
+  graviton: { name: 'GRAVITON', title: 'the gravity well', color: '#ff5fa8', pal: { torso: '#2a0c20', legs: '#1a0614', helmet: '#3a1030', visor: '#ff8acc', chevron: '#ff5fa8', band: '#ff5fa8', boots: '#0c020a', skin: '#c58c6a' }, hp: 980, dmgMul: 0.65, scale: 1.2, weak: 'the well collapses on itself and stuns him' },
+  plaguewing: { name: 'PLAGUEWING', title: 'the toxic swarm', color: '#a8ff3a', pal: { torso: '#1a2a08', legs: '#101a04', helmet: '#2a3a0c', visor: '#c8ff5a', chevron: '#a8ff3a', band: '#a8ff3a', boots: '#060a02', skin: '#9ab070' }, hp: 800, dmgMul: 0.75, scale: 1.1, weak: 'his gas mask clogs every few clouds' },
   razorwind: { name: 'RAZORWIND', title: 'the blade on the wind', color: '#9affc8', pal: { torso: '#0c2a1e', legs: '#081a14', helmet: '#0e3426', visor: '#9affc8', chevron: '#9affc8', band: '#9affc8', boots: '#040e0a', skin: '#b98262' }, hp: 700, dmgMul: 0.75, scale: 1.05, weak: 'every dash leaves her off balance for a second' },
 };
 const Villains = (() => {
@@ -13269,13 +13277,14 @@ const Villains = (() => {
     V = { id, D, u, aura, t: {}, minions: [], beacon: Beacons.add(at, D.color, D.name, { icon: '☠', h: 120, r: 1.6 }), weak: 0 };
     Hud.banner(D.name, D.title.toUpperCase() + ' · ' + districtAt(at.x, at.z).name); Chair.event('villain', { name: D.name.toLowerCase(), where: districtAt(at.x, at.z).name.toLowerCase(), prio: 3 }); Audio.heatUp(3);
     if (id === 'hexweaver') summon(4);
+    if (typeof Shared !== 'undefined') Shared.spawned('vl', V);
     return V;
   }
   function summon(n) { for (let k = 0; k < n; k++) { const m = spawnGang('vantablack', k % 2 ? 'gunner' : 'thug', V.u.pos, { spread: 5, angry: true, aggroR: 40 }); if (m) { m.rig.mesh.traverse(o => { }); V.minions.push(m); } } }
   const cd = (k, s) => { V.t[k] = (V.t[k] || 0) - s; return V.t[k] <= 0; };
   function bolt(from, to, col) { const pts = [from.clone()]; for (let i = 1; i < 6; i++) pts.push(from.clone().lerp(to, i / 6).add(V3(frnd(-0.5, 0.5), frnd(-0.5, 0.5), frnd(-0.5, 0.5)))); pts.push(to.clone()); const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: new THREE.Color(col).multiplyScalar(3), toneMapped: false })); scene.add(l); setTimeout(() => { scene.remove(l); l.geometry.dispose(); }, 120); }
   function update(dt) {
-    if (!V) { if (G.career && G.mode === 'play' && !Apt.inside && !Interiors.inside && !Heists.cell) { nextT -= dt; if (nextT <= 0) { nextT = frnd(300, 420); spawn(); } } return; }
+    if (!V) { if (G.career && G.mode === 'play' && !Apt.inside && !Interiors.inside && !Heists.cell && !(typeof Shared !== 'undefined' && Shared.follower)) { nextT -= dt; if (nextT <= 0) { nextT = frnd(300, 420); spawn(); } } return; }
     const u = V.u, D = V.D, P = Player.pos; const bar = $('bossbar');
     if (!u.alive || u.ko) { defeat(); return; }
     V.weak -= dt; u.dmgMul = D.dmgMul * (V.weak > 0 ? 1.6 : 1) * (V.id === 'hexweaver' && V.minions.some(m => m.alive && !m.ko) ? 0.08 : 1);
@@ -13295,6 +13304,26 @@ const Villains = (() => {
       if (cd('hex', dt) && d < 34) { V.t.hex = 2; bolt(eye, me, D.color); if (losClear(eye, me, 0.2)) Player.hurt(10, u.pos, 'hex'); }
       V.minions = V.minions.filter(m => { if (!m.alive || m.ko) { if (!m._counted) { m._counted = true; V.weak = Math.max(V.weak, 2); } return false; } return true; });
       if (cd('summon', dt) && V.minions.length < 2) { V.t.summon = 18; summon(3); Toast.show('HEXWEAVER SUMMONS MORE FOLLOWERS', 'heat'); }
+    } else if (V.id === 'inferna') {
+      if (cd('fireball', dt) && d < 40) { V.t.fireball = 2.4; const to = P.clone(); tracer(eye, to.clone().add(V3(0, 1, 0)), D.color); Timers.after(0.35, () => { if (!u.alive || u.ko) return; Explosions.blast(to, 4.5, 0.7, u); if (Player.pos.distanceTo(to) < 4.5) Player.hurt(14, to, 'fire'); }); }
+      if (cd('storm', dt) && d < 10) { V.t.storm = 9; FX.ring(u.pos.clone(), 10, new THREE.Color(D.color), 80); Player.hurt(18, u.pos, 'fire'); V.weak = 2.5; Toast.show('INFERNA VENTS — HIT HER NOW', 'heat'); }
+    } else if (V.id === 'cryostar') {
+      if (cd('shard', dt) && d < 36) { V.t.shard = 1.8; tracer(eye, me, D.color); if (losClear(eye, me, 0.2)) { Player.hurt(9, u.pos, 'ice'); Player.vel.multiplyScalar(0.3); } }
+      if (cd('wave', dt) && d < 14) { V.t.wave = 8; FX.ring(u.pos.clone(), 14, new THREE.Color(D.color), 90); Shake.add(0.2); if (d < 14) { Player.hurt(16, u.pos, 'ice'); Player.vel.set(0, Player.vel.y, 0); Toast.show('FROZEN — SHAKE IT OFF', 'heat'); } V.weak = 2.5; }
+    } else if (V.id === 'titanus') {
+      u.speedMul = 0.8;
+      if (cd('stomp', dt) && d < 14) { V.t.stomp = 4.5; u.action = 'swing'; u.actionT = 0; Timers.after(0.6, () => { if (!u.alive || u.ko) return; FX.ring(u.pos.clone(), 14, new THREE.Color(D.color), 100); Shake.add(0.7); Audio.thud(u.pos, 1.4); if (Player.pos.distanceTo(u.pos) < 13 && Player.grounded) { Player.hurt(26, u.pos, 'slam'); Player.knock && Player.knock(V3().subVectors(Player.pos, u.pos).setY(0).normalize().multiplyScalar(14).add(V3(0, 9, 0))); } V.weak = 2; }); }
+      if (cd('boulder', dt) && d > 12 && d < 45) { V.t.boulder = 5; const to = P.clone(); tracer(eye, to, D.color); Timers.after(0.6, () => { if (!u.alive) return; Explosions.blast(to, 5, 0.8, u); if (Player.pos.distanceTo(to) < 5) Player.hurt(18, to, 'rock'); }); }
+    } else if (V.id === 'nullshade') {
+      u.rig.mesh.visible = V.weak > 0 || Math.sin(G.time * 3) > -0.6;
+      if (cd('step', dt) && d < 40) { V.t.step = 5; const b = P.clone().add(V3(Math.sin(Player.yaw) * 2.5, 0, Math.cos(Player.yaw) * 2.5)); if (Nav.free(b.x, b.z)) { FX.glow(u.pos.clone().add(V3(0, 1, 0)), 1.4, 0.6, 0.4, 1.6, 0.3); const t = u.body.translation(); u.body.setTranslation({ x: b.x, y: t.y, z: b.z }, true); u.body.setNextKinematicTranslation({ x: b.x, y: t.y, z: b.z }); u.pos.set(b.x, u.pos.y, b.z); Timers.after(0.25, () => { if (u.alive && !u.ko && Player.pos.distanceTo(u.pos) < 3.5) Player.hurt(16, u.pos, 'shadow'); }); V.weak = 1.6; } }
+    } else if (V.id === 'graviton') {
+      if (cd('well', dt) && d < 30) { V.t.well = 9; V.wellT = 2.5; Toast.show('GRAVITON OPENS A GRAVITY WELL — RUN!', 'heat'); FX.ring(u.pos.clone(), 3, new THREE.Color(D.color), 60); }
+      if (V.wellT > 0) { V.wellT -= dt; const pull = V3().subVectors(u.pos, P).setY(0); if (pull.length() > 2) Player.vel.addScaledVector(pull.normalize(), 22 * dt); if (V.wellT <= 0) { FX.ring(u.pos.clone(), 9, new THREE.Color(D.color), 80); if (Player.pos.distanceTo(u.pos) < 7) { Player.hurt(24, u.pos, 'gravity'); Player.knock && Player.knock(V3(0, 16, 0)); } V.weak = 2.5; u.stunT = 1.5; } }
+    } else if (V.id === 'plaguewing') {
+      V.clouds = (V.clouds || []).filter(c => (c.t -= dt) > 0);
+      if (cd('cloud', dt) && d < 34) { V.t.cloud = 3; const c = { p: P.clone().add(V3(frnd(-3, 3), 0, frnd(-3, 3))), t: 7 }; V.clouds.push(c); FX.ring(c.p.clone().add(V3(0, 0.5, 0)), 4, new THREE.Color(D.color), 40); if (V.clouds.length % 3 === 0) { V.weak = 2.5; Toast.show('HIS MASK CLOGS — HIT HIM', 'heat'); } }
+      for (const c of V.clouds) { if (Math.random() < dt * 3) FX.sparks(c.p.clone().add(V3(frnd(-2, 2), frnd(0.3, 2), frnd(-2, 2))), 3, 0.4, new THREE.Color(0.7, 1.6, 0.3)); if (Player.pos.distanceTo(c.p) < 4) Player.hurt(6 * dt, c.p, 'toxic'); }
     } else if (V.id === 'razorwind') {
       u.speedMul = Math.max(u.speedMul || 1, 1.7);
       if (cd('slash', dt) && d < 28 && d > 5) { V.t.slash = 2.6; tracer(eye, me, D.color); if (losClear(eye, me, 0.2)) Player.hurt(10, u.pos, 'wind'); }
@@ -13302,6 +13331,7 @@ const Villains = (() => {
     }
   }
   function defeat() {
+    if (typeof Shared !== 'undefined') Shared.ended('vl', V);
     const D = V.D; Beacons.remove(V.beacon); $('bossbar').classList.add('hidden'); Hud.banner(D.name + ' DEFEATED', 'THE CITY BREATHES AGAIN'); Chair.event('villainDown', { name: D.name.toLowerCase(), prio: 3 });
     if (G.career) { Career.pay(1500, D.name + ' DEFEATED'); const b = beaten(); b[V.id] = (b[V.id] || 0) + 1; Reputation.add(Player.pos, 10, 'VILLAIN DEFEATED'); Career.save(); } Prog.earn(600, G.hero); Score.add && Score.add(5000, Player.pos.clone(), D.name + ' DOWN');
     for (const m of V.minions) if (m.alive && !m.ko) m.state = 'flee'; V = null; nextT = frnd(300, 420);
@@ -14024,21 +14054,22 @@ const Ops = (() => {
 const GangWar = (() => {
   let W = null, nextT = 260;
   function relayMesh(col) { const g = new THREE.Group(); const m = new THREE.MeshStandardMaterial({ color: 0x2a2c32, metalness: 0.7, roughness: 0.3 }); const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.25, 4, 8), m); mast.position.y = 2; g.add(mast); const dish = new THREE.Mesh(new THREE.SphereGeometry(0.7, 12, 8, 0, TAU, 0, Math.PI / 2.4), new THREE.MeshStandardMaterial({ color: 0xd8d8d8, side: THREE.DoubleSide })); dish.position.y = 3.6; dish.rotation.z = -1.1; g.add(dish); const l = new THREE.Mesh(new THREE.SphereGeometry(0.18), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(2.5), toneMapped: false })); l.position.y = 4.2; g.add(l); g.userData.l = l; scene.add(g); return g; }
-  function start(at) {
+  function start(at, g0) {
     if (W) return; const P = Player.pos; let c = at;
     for (let k = 0; k < 60 && !c; k++) { const a = frnd(0, TAU), r = frnd(110, 190); const x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r; if (x > 40 && x < CITY_W - 40 && z > 40 && z < CONFIG.city.quayZ - 40 && Nav.free(x, z)) c = V3(x, 0, z); }
-    if (!c) return; const g = fpick(GANG_IDS); const F = FACTIONS[g]; const members = [];
+    if (!c) return; const g = g0 && FACTIONS[g0] ? g0 : fpick(GANG_IDS); const F = FACTIONS[g]; const members = [];
     for (let k = 0; k < 30; k++) { const u = spawnGang(g, k % 10 === 0 ? 'boss' : k % 3 === 0 ? 'gunner' : 'thug', c, { spread: 16, aggroR: 22 }); if (u) { u.war = true; members.push(u); } }
     const relays = []; for (let k = 0; k < 3; k++) { const a = k / 3 * TAU; const p = freeSpot(V3(c.x + Math.cos(a) * 14, 0, c.z + Math.sin(a) * 14), 0, 6); const r = { pos: p, mesh: relayMesh(F.color), hp: 60, hacked: false }; r.mesh.position.copy(p); relays.push(r); }
     W = { g, F, c, members, relays, beacon: Beacons.add(c, F.color, 'GANG WAR · ' + F.name, { icon: '⚔', h: 140, r: 2.2 }), t: 0 };
+    if (typeof Shared !== 'undefined') Shared.spawned('gw', W);
     Hud.banner('GANG WAR', F.name + ' — 30 OF THEM HAVE TAKEN ' + districtAt(c.x, c.z).name); Toast.show('⚔ HACK THEIR 3 COMMS RELAYS TO STRIP THEIR ARMOUR', 'heat'); if (typeof ChairOps !== 'undefined') ChairOps.log('GANG WAR — 30 ' + F.name + ' · HACK THE RELAYS (O)', '#ff9a8a'); Audio.heatUp && Audio.heatUp(3);
     return W;
   }
   function relayNear(p, r) { return W ? W.relays.find(x => !x.hacked && x.hp > 0 && x.pos.distanceTo(p) < r) : null; }
-  function hackRelay(r) { r.hacked = true; r.mesh.userData.l.material.color.setRGB(0.3, 2.6, 1.2); const left = W.relays.filter(x => !x.hacked && x.hp > 0).length; Toast.show(left ? 'RELAY HACKED — ' + left + ' TO GO' : '<b>THEIR NETWORK IS DOWN</b> — NO MORE ARMOUR', 'big'); if (!left) for (const u of W.members) if (u.alive && !u.ko) { u.armored = false; u.dmgMul = 1; } }
+  function hackRelay(r) { if (typeof Shared !== 'undefined') Shared.relay(W, r); r.hacked = true; r.mesh.userData.l.material.color.setRGB(0.3, 2.6, 1.2); const left = W.relays.filter(x => !x.hacked && x.hp > 0).length; Toast.show(left ? 'RELAY HACKED — ' + left + ' TO GO' : '<b>THEIR NETWORK IS DOWN</b> — NO MORE ARMOUR', 'big'); if (!left) for (const u of W.members) if (u.alive && !u.ko) { u.armored = false; u.dmgMul = 1; } }
   function blast(p, r, small) { if (!W) return; for (const x of W.relays) if (!x.hacked && x.hp > 0 && x.pos.distanceTo(p) < r + 1.5) { x.hp -= small ? 4 : 40; if (x.hp <= 0) { FX.sparks(x.pos.clone().add(V3(0, 3, 0)), 30, 1.2); x.mesh.visible = false; hackRelay(x); } } }
   function update(dt) {
-    if (!W) { if (G.career && G.mode === 'play' && !Apt.inside && !Interiors.inside && !Heists.cell) { nextT -= dt; if (nextT <= 0) { nextT = frnd(420, 560); start(); } } return; }
+    if (!W) { if (G.career && G.mode === 'play' && !Apt.inside && !Interiors.inside && !Heists.cell && !(typeof Shared !== 'undefined' && Shared.follower)) { nextT -= dt; if (nextT <= 0) { nextT = frnd(420, 560); start(); } } return; }
     W.t += dt; const up = W.relays.some(x => !x.hacked && x.hp > 0);
     for (const x of W.relays) { x.mesh.userData.l.visible = x.hacked || (G.time % 0.6) < 0.35; x.mesh.rotation.y += dt * (x.hacked ? 0 : 0.8); }
     for (const u of W.members) if (u.alive && !u.ko && up) { u.dmgMul = 0.5; if (u.pos.distanceTo(Player.pos) < 30 && !u.angry) GangAI.anger(u); }
@@ -14049,7 +14080,7 @@ const GangWar = (() => {
     if (down >= 26) { const F = W.F; Hud.banner('GANG WAR WON', F.name + ' ARE BROKEN'); if (G.career) { Career.pay(2500, 'GANG WAR WON'); Career.rep(W.g, -15); Reputation.add(W.c, 10, 'BLOCK RETAKEN'); Career.save(); } Prog.earn(800, G.hero); end(); }
     else if (W.t > 600) end();
   }
-  function end() { Beacons.remove(W.beacon); for (const x of W.relays) scene.remove(x.mesh); for (const u of W.members) if (u.alive && !u.ko) u.state = 'flee'; W = null; }
+  function end() { if (typeof Shared !== 'undefined') Shared.ended('gw', W); Beacons.remove(W.beacon); for (const x of W.relays) scene.remove(x.mesh); for (const u of W.members) if (u.alive && !u.ko) u.state = 'flee'; W = null; }
   function reset() { if (W) { Beacons.remove(W.beacon); for (const x of W.relays) scene.remove(x.mesh); for (const u of W.members) if (u.alive) removeObj(u); W = null; } nextT = 260; }
   return { start, update, reset, relayNear, hackRelay, blast, get active() { return W; } };
 })();
@@ -14067,17 +14098,27 @@ const Capes = (() => {
     undertow: ['Down here we look after our own.', 'The Saints are getting bold. Watch the tunnels.', 'Undertow doesn\'t do press. We do results.'],
     free: ['No team, no boss, no problem.', 'Saw your work on the news. Not bad.', 'Wanna split a patrol? Kidding. Mostly.'],
   };
+  // new kinds of hero, built on the five suits with their own colours and powers
+  const ARCH = {
+    blaze: { base: 'kinetic', cls: 'PYRO', tint: '#ff6a2a', names: ['BLAZE', 'EMBER', 'CINDER'] },
+    frost: { base: 'thread', cls: 'CRYO', tint: '#bfe8ff', names: ['FROST', 'GLACIER', 'RIME'] },
+    titan: { base: 'nano', cls: 'TITAN', tint: '#ffd36a', names: ['BULWARK', 'COLOSSUS', 'GOLIATH'], scale: 1.45 },
+    volt: { base: 'speed', cls: 'VOLT', tint: '#7fe8ff', names: ['SPARK', 'ARC', 'TESLA'] },
+    phantom: { base: 'shift', cls: 'PHANTOM', tint: '#8a6aff', names: ['WRAITH', 'VEIL', 'SHADE'] },
+    medic: { base: 'kinetic', cls: 'MEDIC', tint: '#6dffb0', names: ['MERCY', 'HALCYON', 'SUTURE'] },
+  };
+  const cls = C => ARCH[C.hero] ? ARCH[C.hero].cls : HEROES[C.hero].name;
   const hostile = u => u && u.alive && !u.ko && u.gang && !u.thrall;
   const isCape = u => u && u.cape && u.alive;
   function spot(minD, maxD) { for (let k = 0; k < 40; k++) { const a = frnd(0, TAU), r = frnd(minD, maxD); const x = Player.pos.x + Math.cos(a) * r, z = Player.pos.z + Math.sin(a) * r; if (x < 20 || x > CITY_W - 20 || z < 20 || z > CONFIG.city.quayZ - 20) continue; if (!Nav.free(x, z) || City.buildingAt(x, z)) continue; return V3(x, 0, z); } return null; }
   function spawn(opts = {}) {
-    const at = opts.at || spot(60, 150); if (!at) return null; const hid = opts.hero || fpick(['kinetic', 'speed', 'shift', 'thread', 'nano']); const H = HEROES[hid];
+    const at = opts.at || spot(60, 150); if (!at) return null; const hid = opts.hero || fpick(['kinetic', 'speed', 'shift', 'thread', 'nano', ...Object.keys(ARCH)]); const A = ARCH[hid]; const H = HEROES[A ? A.base : hid];
     const rogue = opts.rogue != null ? opts.rogue : Math.random() < 0.16; const team = rogue ? 'rogue' : (opts.team || fpick(['lantern', 'lantern', 'vanguard', 'undertow', 'free']));
     const u = Units.spawn('thug', at.x, 0.03, at.z, { force: true, pal: { torso: '#2a2f3a', legs: '#1a1d24', hood: H.color, arms: '#2a2f3a', hands: '#1a1d22', boots: '#0d0e10', eyes: rogue ? '#ff2a2a' : H.color, belt: '#111', skin: '#b98262' } }); if (!u) return null;
-    const name = rogue ? 'ROGUE ' + H.name : fpick(CALL[hid]);
+    const name = rogue ? 'ROGUE ' + (A ? A.names[0] : H.name) : fpick(A ? A.names : CALL[hid]);
     u.cape = { hero: hid, team, rogue, name, hostile: false, spar: false, follow: 0, powT: frnd(2, 5), atkT: 0, wander: null, wanderT: 0, home: at.clone(), calmT: 0, downT: 0, said: 0 };
     u.state = 'cape'; u.hp = u.hp0 = rogue ? 560 : 280; u.aggroR = 0; u.idleNPC = false;
-    HeroModels.instance(H.model).then(m => { if (!m || !u.alive) return; if (H.onModel) try { H.onModel(m, true); } catch (e) { } if (rogue) m.root.traverse(o => { if (o.isMesh && o.material) { o.material = o.material.clone(); if (o.material.color) o.material.color.multiply(new THREE.Color(0.75, 0.32, 0.36)); if (o.material.emissive) o.material.emissive.setRGB(0.35, 0.02, 0.04); } }); scene.add(m.root); u.cape.model = m; u.rig.model = m; u.rig.mesh.material = INVISIBLE_MAT; });
+    HeroModels.instance(H.model).then(m => { if (!m || !u.alive) return; if (H.onModel) try { H.onModel(m, true); } catch (e) { } const tint = rogue ? new THREE.Color(0.75, 0.32, 0.36) : A ? new THREE.Color(A.tint).lerp(new THREE.Color(1, 1, 1), 0.35) : null; if (tint) m.root.traverse(o => { if (o.isMesh && o.material) { o.material = o.material.clone(); if (o.material.color) o.material.color.multiply(tint); if (o.material.emissive) { if (rogue) o.material.emissive.setRGB(0.35, 0.02, 0.04); else o.material.emissive.copy(new THREE.Color(A.tint)).multiplyScalar(0.18); } } }); if (A && A.scale) m.root.scale.multiplyScalar(A.scale); scene.add(m.root); u.cape.model = m; u.rig.model = m; u.rig.mesh.material = INVISIBLE_MAT; });
     S.list.push(u); return u;
   }
   function free(u) { const m = u.cape && u.cape.model; if (m) scene.remove(m.root); S.list = S.list.filter(x => x !== u); }
@@ -14092,16 +14133,22 @@ const Capes = (() => {
     const dmg = u.cape.rogue ? 30 : 24; hitT(u, tgt, tgt === 'player' ? dmg * 0.55 : dmg, f.clone().multiplyScalar(7).add(V3(0, 3.5, 0)));
   }
   function power(u, tgt) {
-    const C = u.cape; const col = new THREE.Color(C.rogue ? '#ff3b4f' : HEROES[C.hero].color); const p = u.pos; const f = V3(Math.sin(u.yaw), 0, Math.cos(u.yaw)); C.powT = C.rogue ? frnd(3, 5) : frnd(5, 8); u.action = 'swing'; u.actionT = 0;
+    const C = u.cape; const col = new THREE.Color(C.rogue ? '#ff3b4f' : ARCH[C.hero] ? ARCH[C.hero].tint : HEROES[C.hero].color); const p = u.pos; const f = V3(Math.sin(u.yaw), 0, Math.cos(u.yaw)); C.powT = C.rogue ? frnd(3, 5) : frnd(5, 8); u.action = 'swing'; u.actionT = 0;
     const near = r => [...Units.list.filter(o => o !== u && o.alive && !o.ko && o.pos.distanceTo(p) < r && (u.thrall ? !o.thrall && (o.gang || o.cape) : (o.gang || (tgt && tgt !== 'player' && o === tgt)))), ...(tgt === 'player' && Player.pos.distanceTo(p) < r ? ['player'] : [])];
-    if (C.hero === 'speed') { for (const o of near(14)) if (V3().subVectors(tpos(o), p).setY(0).normalize().dot(f) > 0.5) hitT(u, o, o === 'player' ? 14 : 26, f.clone().multiplyScalar(9).add(V3(0, 4, 0))); FX.sparks(p.clone().add(V3(0, 1, 0)), 24, 1, col); }
+    if (C.hero === 'blaze') { const o = tgt || near(20)[0]; if (o) { tracer(p.clone().add(V3(0, 1.4, 0)), tpos(o).clone().add(V3(0, 1, 0)), '#ff8a3a'); FX.ring(tpos(o).clone().add(V3(0, 0.5, 0)), 4, col, 40); for (const x of near(24)) if (tpos(x).distanceTo(tpos(o)) < 4.5) hitT(u, x, x === 'player' ? 14 : 30, V3(0, 6, 0)); } }
+    else if (C.hero === 'frost') { FX.ring(p.clone().add(V3(0, 0.5, 0)), 8, col, 60); for (const o of near(8)) { if (o === 'player') { Player.hurt(8, p, 'ice'); Player.vel.multiplyScalar(0.2); } else { o.stunT = Math.max(o.stunT, 3.5); S.npc = true; Units.hit(o, 14, null, 'snare', 3.5); S.npc = false; } } }
+    else if (C.hero === 'titan') { FX.ring(p.clone(), 10, col, 80); Shake.add(0.3); for (const o of near(10)) hitT(u, o, o === 'player' ? 18 : 36, V3().subVectors(tpos(o), p).setY(0).normalize().multiplyScalar(12).add(V3(0, 9, 0))); }
+    else if (C.hero === 'volt') { let from = p.clone().add(V3(0, 1.5, 0)); for (const o of near(18).slice(0, 4)) { const to = tpos(o).clone().add(V3(0, 1.2, 0)); tracer(from, to, '#9ff8ff'); hitT(u, o, o === 'player' ? 10 : 22, V3(0, 3, 0)); from = to; } }
+    else if (C.hero === 'phantom') { const o = tgt || near(20)[0]; if (o) { const b = tpos(o).clone().add(V3(frnd(-1, 1), 0, frnd(-1, 1)).setLength(1.6)); if (Nav.free(b.x, b.z)) { const t = u.body.translation(); u.body.setTranslation({ x: b.x, y: t.y, z: b.z }, true); u.body.setNextKinematicTranslation({ x: b.x, y: t.y, z: b.z }); u.pos.set(b.x, u.pos.y, b.z); } hitT(u, o, o === 'player' ? 14 : 32, V3(0, 4, 0)); FX.glow(p.clone().add(V3(0, 1, 0)), 1, 0.8, 0.6, 2, 0.2); } }
+    else if (C.hero === 'medic') { FX.ring(p.clone().add(V3(0, 0.5, 0)), 9, col, 60); for (const o of Units.list) if (o.cape && !o.cape.hostile && o.alive && !o.ko && o.pos.distanceTo(p) < 9) o.hp = Math.min(o.hp0, o.hp + 60); if (!C.hostile && Player.pos.distanceTo(p) < 9) { Player.hp = Math.min(Player.maxHp, Player.hp + 25); Toast.show('<b>' + C.name + '</b> PATCHES YOU UP · +25'); } const o = tgt || near(12)[0]; if (o) hitT(u, o, o === 'player' ? 8 : 16, V3(0, 3, 0)); }
+    else if (C.hero === 'speed') { for (const o of near(14)) if (V3().subVectors(tpos(o), p).setY(0).normalize().dot(f) > 0.5) hitT(u, o, o === 'player' ? 14 : 26, f.clone().multiplyScalar(9).add(V3(0, 4, 0))); FX.sparks(p.clone().add(V3(0, 1, 0)), 24, 1, col); }
     else if (C.hero === 'nano') { FX.ring(p.clone().add(V3(0, 1, 0)), 6, col, 60); for (const o of near(6.5)) hitT(u, o, o === 'player' ? 16 : 30, V3().subVectors(tpos(o), p).setY(0).normalize().multiplyScalar(10).add(V3(0, 6, 0))); }
     else if (C.hero === 'thread') { const o = tgt || near(22)[0]; if (o) { tracer(p.clone().add(V3(0, 1.4, 0)), tpos(o).clone().add(V3(0, 1, 0)), C.rogue ? '#ff8a8a' : '#bff8ff'); if (o === 'player') { Player.hurt(10, p, 'snare'); } else { o.stunT = Math.max(o.stunT, 4); S.npc = true; Units.hit(o, 12, null, 'snare', 4); S.npc = false; } } }
     else if (C.hero === 'shift') { const o = tgt || near(30)[0]; if (o) { tracer(p.clone().add(V3(0, 1.6, 0)), tpos(o).clone().add(V3(0, 1.6, 0)), C.rogue ? '#ff6a8a' : '#c8a8ff'); hitT(u, o, o === 'player' ? 15 : 32, V3(0, 1.5, 0)); } }
     else { FX.ring(p.clone().addScaledVector(f, 2), 4, col, 50); for (const o of near(10)) if (V3().subVectors(tpos(o), p).setY(0).normalize().dot(f) > 0.3) hitT(u, o, o === 'player' ? 12 : 20, f.clone().multiplyScalar(14).add(V3(0, 5, 0))); }
     Audio.whoosh && Audio.whoosh();
   }
-  const speedOf = u => (u.cape.hero === 'speed' ? 12 : u.cape.hero === 'nano' ? 6.5 : 7) * (u.cape.rogue ? 1.15 : 1);
+  const speedOf = u => (u.cape.hero === 'speed' || u.cape.hero === 'volt' ? 12 : u.cape.hero === 'nano' || u.cape.hero === 'titan' ? 6.5 : 7) * (u.cape.rogue ? 1.15 : 1);
   // ---------- the brain (called from the Units loop) ----------
   function drive(u, dt, dist) {
     const C = u.cape; u.action = null; C.atkT -= dt; C.powT -= dt;
@@ -14113,7 +14160,7 @@ const Capes = (() => {
     else { tgt = foeOf(u, C.follow > 0 ? 22 : 20); }
     if (tgt) {
       const tp = tpos(tgt); const d = Math.hypot(tp.x - u.pos.x, tp.z - u.pos.z); u.faceYaw = Math.atan2(tp.x - u.pos.x, tp.z - u.pos.z);
-      if (C.powT <= 0 && d < (C.hero === 'shift' || C.hero === 'thread' ? 24 : 9)) { power(u, tgt); Units.step(u, 0, 0, dt); return 0; }
+      if (C.powT <= 0 && d < (['shift', 'thread', 'blaze', 'volt', 'phantom'].includes(C.hero) ? 22 : 9)) { power(u, tgt); Units.step(u, 0, 0, dt); return 0; }
       if (d > 2.1) return Units.moveTo(u, tp, speedOf(u), dt);
       if (C.atkT <= 0) { C.atkT = C.rogue ? 0.55 : 0.7; attack(u, tgt); }
       Units.step(u, 0, 0, dt); return 0;
@@ -14138,7 +14185,7 @@ const Capes = (() => {
   // ---------- talking ----------
   function openTalk(u) {
     const C = u.cape; S.talk = { u }; const el = $('capetalk'); const T = TEAMS[C.team]; const line = fpick(LINES[C.team] || LINES.free);
-    el.innerHTML = `<div class="ct-h" style="color:${T.col}">${T.glyph} ${C.name} · <span>${T.name} · ${HEROES[C.hero].name}-CLASS</span></div><div class="ct-l">"${line}"</div><div class="ct-o"><button data-o="1">1 · CHAT</button><button data-o="2">2 · TEAM UP (2 MIN)</button><button data-o="3">3 · FRIENDLY SPAR</button><button data-o="4">4 · SEE YOU AROUND</button></div>`;
+    el.innerHTML = `<div class="ct-h" style="color:${T.col}">${T.glyph} ${C.name} · <span>${T.name} · ${cls(C)}-CLASS</span></div><div class="ct-l">"${line}"</div><div class="ct-o"><button data-o="1">1 · CHAT</button><button data-o="2">2 · TEAM UP (2 MIN)</button><button data-o="3">3 · FRIENDLY SPAR</button><button data-o="4">4 · SEE YOU AROUND</button></div>`;
     el.style.display = 'block'; el.querySelectorAll('[data-o]').forEach(b => b.onclick = () => choose(+b.dataset.o)); Input.releaseLock && 0;
   }
   function closeTalk() { S.talk = null; const el = $('capetalk'); if (el) el.style.display = 'none'; }
@@ -14182,7 +14229,74 @@ const Capes = (() => {
     document.head.appendChild(css); const el = document.createElement('div'); el.id = 'capetalk'; document.body.appendChild(el);
   }
   function reset() { closeTalk(); for (const u of [...S.list]) { if (u.cape.model) scene.remove(u.cape.model.root); if (u.alive && Units.list.includes(u)) try { removeObj(u); } catch (e) { } } S.list = []; for (const t of S.tags) t.style.display = 'none'; }
-  return { S, spawn, drive, onHit, down, attack, power, update, dom, reset, TEAMS, get npc() { return S.npc; }, set npc(v) { S.npc = v; } };
+  return { S, spawn, drive, onHit, down, attack, power, update, dom, reset, TEAMS, ARCH, cls, get npc() { return S.npc; }, set npc(v) { S.npc = v; } };
+})();
+
+// §SHARED -------------------------------------------------------------------------------------
+// One city for everyone online. The player with the lowest id is the host: only the host rolls
+// crimes, gang wars and villains, and everyone gets the same ones in the same places. Knockouts,
+// relay hacks, villain damage and explosions are mirrored, so a fight one player sees, the other sees too.
+const Shared = (() => {
+  const S = { applying: false, scanT: 0, sumT: 0, bx: 0, bxT: 0, vh: {} };
+  const online = () => typeof Net !== 'undefined' && Net.online && Net.peers.size > 0;
+  const send = m => { if (online() && !S.applying) Net.world(m); };
+  const newId = () => Math.random().toString(36).slice(2, 9);
+  const P2 = a => V3(a[0], 0, a[1]);
+  const apply = f => { S.applying = true; try { return f(); } finally { S.applying = false; } };
+  // ---- local happenings → everyone
+  function spawned(kind, o) {
+    if (!o) return; if (S.applying) return; o.sid = newId();
+    if (kind === 'cr') send({ k: 'cr', type: o.type, at: [o.at.x, o.at.z], sid: o.sid });
+    if (kind === 'gw') send({ k: 'gw', at: [o.c.x, o.c.z], g: o.g, sid: o.sid });
+    if (kind === 'vl') send({ k: 'vl', id: o.id, at: [o.u.pos.x, o.u.pos.z], sid: o.sid });
+  }
+  function relay(W, r) { if (W && W.sid) send({ k: 'rl', sid: W.sid, i: W.relays.indexOf(r) }); }
+  function ended(kind, o) { if (o && o.sid) send({ k: kind + 'e', sid: o.sid }); }
+  function boom(p, r, s) { if (S.applying || !online()) return; if (S.bx > 8) return; S.bx++; send({ k: 'bx', p: [+p.x.toFixed(1), +p.y.toFixed(1), +p.z.toFixed(1)], r, s }); }
+  // groups of units both sides keep in the same order
+  function groups() {
+    const out = []; const W = typeof GangWar !== 'undefined' && GangWar.active; if (W && W.sid) out.push(['gw:' + W.sid, W.members]);
+    const V = typeof Villains !== 'undefined' && Villains.active; if (V && V.sid) out.push(['vl:' + V.sid, [V.u]]);
+    if (typeof Crimes !== 'undefined') for (const C of Crimes.list) if (C.sid && !C.done) out.push(['cr:' + C.sid, C.units]);
+    return out;
+  }
+  // ---- everyone → local
+  function recv(m) {
+    if (!m || !m.k) return;
+    if (m.k === 'cr') { if (Crimes.list.some(c => c.sid === m.sid)) return; const C = apply(() => Crimes.spawn(m.type, P2(m.at))); if (C) C.sid = m.sid; }
+    else if (m.k === 'gw') { const A = GangWar.active; if (A && A.sid === m.sid) return; if (A) apply(() => GangWar.reset()); const W = apply(() => GangWar.start(P2(m.at), m.g)); if (W) W.sid = m.sid; }
+    else if (m.k === 'gwe') { const A = GangWar.active; if (A && A.sid === m.sid) apply(() => GangWar.reset()); }
+    else if (m.k === 'vl') { const A = Villains.active; if (A && A.sid === m.sid) return; if (A) apply(() => Villains.reset()); const V = apply(() => Villains.spawn(m.id, P2(m.at))); if (V) V.sid = m.sid; }
+    else if (m.k === 'vle') { const A = Villains.active; if (A && A.sid === m.sid && A.u.alive && !A.u.ko) { A.u._netKO = true; apply(() => Units.hit(A.u, 99999, null, 'melee', 1)); } }
+    else if (m.k === 'vh') { const A = Villains.active; if (A && A.sid === m.sid && A.u.alive && !A.u.ko && m.hp < A.u.hp) A.u.hp = Math.max(1, m.hp); }
+    else if (m.k === 'rl') { const A = GangWar.active; if (A && A.sid === m.sid) { const r = A.relays[m.i]; if (r && !r.hacked) apply(() => GangWar.hackRelay(r)); } }
+    else if (m.k === 'ko') { const g = groups().find(x => x[0] === m.g); const u = g && g[1][m.i]; if (u && u.alive && !u.ko) { u._netKO = true; apply(() => Units.hit(u, 99999, V3(0, 3, 0), 'melee', 1)); } }
+    else if (m.k === 'bx') { apply(() => Explosions.blast(V3(m.p[0], m.p[1], m.p[2]), m.r || 6, m.s || 1, null)); }
+    else if (m.k === 'sum') reconcile(m);
+  }
+  // the host's view of the world, every few seconds, so late joiners and dropped messages catch up
+  function summary() {
+    const W = GangWar.active, V = Villains.active;
+    return { k: 'sum', gw: W && W.sid ? { sid: W.sid, at: [W.c.x, W.c.z], g: W.g, ko: W.members.map((u, i) => (!u.alive || u.ko) ? i : -1).filter(i => i >= 0), rl: W.relays.map((r, i) => r.hacked ? i : -1).filter(i => i >= 0) } : null,
+      vl: V && V.sid ? { sid: V.sid, id: V.id, at: [V.u.pos.x, V.u.pos.z], hp: Math.round(V.u.hp) } : null,
+      cr: Crimes.list.filter(c => c.sid && !c.done).map(c => ({ sid: c.sid, type: c.type, at: [c.at.x, c.at.z] })) };
+  }
+  function reconcile(m) {
+    if (m.gw) { recv({ k: 'gw', at: m.gw.at, g: m.gw.g, sid: m.gw.sid }); const W = GangWar.active; if (W && W.sid === m.gw.sid) { for (const i of m.gw.ko) recv({ k: 'ko', g: 'gw:' + W.sid, i }); for (const i of m.gw.rl) recv({ k: 'rl', sid: W.sid, i }); } }
+    else if (GangWar.active && GangWar.active.sid) apply(() => GangWar.reset());
+    if (m.vl) { recv({ k: 'vl', id: m.vl.id, at: m.vl.at, sid: m.vl.sid }); recv({ k: 'vh', sid: m.vl.sid, hp: m.vl.hp }); }
+    else if (Villains.active && Villains.active.sid) apply(() => Villains.reset());
+    for (const c of m.cr || []) recv({ k: 'cr', type: c.type, at: c.at, sid: c.sid });
+  }
+  function update(dt) {
+    if (!online()) return; S.bxT -= dt; if (S.bxT <= 0) { S.bxT = 1; S.bx = 0; }
+    // mirror our own knockouts and villain damage
+    S.scanT -= dt; if (S.scanT <= 0) { S.scanT = 0.25;
+      for (const [gid, list] of groups()) list.forEach((u, i) => { if (u && (!u.alive || u.ko) && !u._netKO) { u._netKO = true; send({ k: 'ko', g: gid, i }); } });
+      const V = Villains.active; if (V && V.sid && V.u.alive && !V.u.ko) { const last = S.vh[V.sid]; if (last == null || V.u.hp < last - 15) { S.vh[V.sid] = V.u.hp; send({ k: 'vh', sid: V.sid, hp: Math.round(V.u.hp) }); } } }
+    if (Net.isHost) { S.sumT -= dt; if (S.sumT <= 0) { S.sumT = 4; send(summary()); } }
+  }
+  return { spawned, relay, ended, boom, recv, update, get follower() { return online() && !Net.isHost; }, get applying() { return S.applying; } };
 })();
 
 // §BOT ----------------------------------------------------------------------------------------
@@ -14636,7 +14750,7 @@ function frame(now) {
   Mirror.update(camera);
   if (Coop.on) Coop.render(rdt); else if (debugToggles.noPost) renderer.render(scene, camera); else composer.render(rdt);
   Acro.post(); HeroModels.sync(Player.rig); Ghosts.update(rdt); Ripple.update(rdt); if (M === 'play' || M === 'title') Critters.update(dt);
-  DayNight.update(rdt); Defence.update(rdt); Design.update(rdt); Pigeons.update(rdt); LensFlare.update(rdt); Mobile.update(rdt); Beacons.update(); Net.update(rdt); Coop.update(dt, rdt); GPS.update(rdt); ChairOps.update(rdt); if (!Coop.chairIsP2) Ops.update(rdt, null); GangWar.update(dt); Capes.update(dt); SuitHUD.update(rdt); if (live) Threads.update(rdt * (G.hero === 'thread' && Thread.focusOn ? 0.5 : 1) * (M === 'play' || M === 'title' || M === 'detained' ? 1 : 0)); Hud.update(rdt); Audio.update(rdt); Replay.record(dt); Debug.update(rdt); autoQuality(rdt);
+  DayNight.update(rdt); Defence.update(rdt); Design.update(rdt); Pigeons.update(rdt); LensFlare.update(rdt); Mobile.update(rdt); Beacons.update(); Net.update(rdt); Coop.update(dt, rdt); GPS.update(rdt); ChairOps.update(rdt); if (!Coop.chairIsP2) Ops.update(rdt, null); GangWar.update(dt); Capes.update(dt); Shared.update(dt); SuitHUD.update(rdt); if (live) Threads.update(rdt * (G.hero === 'thread' && Thread.focusOn ? 0.5 : 1) * (M === 'play' || M === 'title' || M === 'detained' ? 1 : 0)); Hud.update(rdt); Audio.update(rdt); Replay.record(dt); Debug.update(rdt); autoQuality(rdt);
   Input.endFrame();
 }
 
@@ -14658,7 +14772,7 @@ async function boot() {
   G.mode = 'title';
   $('loading').style.display = 'none';
   Menus.showTitle();
-  window.KINETIC = { G, Player, Heat, Units, Vehicles, Air, Walker, Prog, Records, TK, Catch, Shield, Vortex, Overload, Game, City, Props, Tut, Peds, Projectiles, Speed, Hero, Mobile, Design, DayNight, Defence, Hospital, Interiors, Phone, Thread, Threads, Snare, Ninja, Courses, CitySim, Incidents, Counters, Lieutenants, Leaders, Rivals, Reputation, Career, Crimes, Contracts, Job, Apt, Phone, Beacons, GangAI, spawnGang, spawnAlly, FACTIONS, Rescue, Pacer, Hazards, Shift, Heists, Critters, Guards, CloseCall, Debug, Score, Challenges, Cosmetics, Dampen, liftCap, CONFIG, world: () => world, camera, scene, IntKit, Net, Activities, WorldPlus, Emote, Cortex, Sovereign, CamRig, Acro, Chair, Villains, Forge, Coop, Freerun, SuitHUD, GPS, Music, Audio, Capes, Cortex: typeof Cortex !== "undefined" ? Cortex : null, RoomExtras, Bot, ChairOps, Ops, GangWar, HEROES, Input, Menus, Photo, Replay };
+  window.KINETIC = { G, Player, Heat, Units, Vehicles, Air, Walker, Prog, Records, TK, Catch, Shield, Vortex, Overload, Game, City, Props, Tut, Peds, Projectiles, Speed, Hero, Mobile, Design, DayNight, Defence, Hospital, Interiors, Phone, Thread, Threads, Snare, Ninja, Courses, CitySim, Incidents, Counters, Lieutenants, Leaders, Rivals, Reputation, Career, Crimes, Contracts, Job, Apt, Phone, Beacons, GangAI, spawnGang, spawnAlly, FACTIONS, Rescue, Pacer, Hazards, Shift, Heists, Critters, Guards, CloseCall, Debug, Score, Challenges, Cosmetics, Dampen, liftCap, CONFIG, world: () => world, camera, scene, IntKit, Net, Activities, WorldPlus, Emote, Cortex, Sovereign, CamRig, Acro, Chair, Villains, Forge, Coop, Freerun, SuitHUD, GPS, Explosions, Shared, Net, Music, Audio, Capes, Cortex: typeof Cortex !== "undefined" ? Cortex : null, RoomExtras, Bot, ChairOps, Ops, GangWar, HEROES, Input, Menus, Photo, Replay };
   if (BENCH) Game.start({});
   requestAnimationFrame(t => { lastNow = t; frame(t); });
 }
