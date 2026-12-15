@@ -6506,14 +6506,14 @@ const Hero = {
     G.hero = h; Store.set('hero', h);
     // leave the previous hero's powers in a clean state
     TK.release(); if (Shield.active) Shield.drop(); if (Catch.active) Catch.release(); if (Vortex.active) Vortex.release(); Player.levitating = false; Outline.show(null); Tether.hide();
-    Speed.reset(); if (typeof Archer !== 'undefined') Archer.reset(); if (typeof Behemoth !== 'undefined') Behemoth.reset(); if (typeof Shift !== 'undefined') Shift.reset(); if (typeof Thread !== 'undefined') { Thread.reset(); Courses.stop(); } if (typeof Cortex !== 'undefined') Cortex.reset();
+    Speed.reset(); if (typeof Archer !== 'undefined') Archer.reset(); if (typeof Behemoth !== 'undefined') Behemoth.reset(); if (typeof Tempest !== 'undefined') Tempest.reset(); if (typeof Shift !== 'undefined') Shift.reset(); if (typeof Thread !== 'undefined') { Thread.reset(); Courses.stop(); } if (typeof Cortex !== 'undefined') Cortex.reset();
     const speedy = h === 'speed' || h === 'thread';
     if (Player.collider) Player.collider.setCollisionGroups(speedy ? ig(GRP.PLAYER, GRP.STATIC | GRP.WALKER) : GROUPS.player);
     if (Player.ctl) Player.ctl.setApplyImpulsesToDynamicBodies(!speedy && h !== 'nano');
     if (City.quayWall) City.quayWall.setCollisionGroups(speedy ? ig(GRP.STATIC, GRP.UNIT) : ig(GRP.STATIC, GRP.PLAYER | GRP.UNIT));
     const hpFrac = midRun ? Player.hp / Player.maxHp : 1;
     Player.maxHp = h === 'behemoth' ? 300 + Prog.level('health') * 30 : CONFIG.player.hp + Prog.level('health') * 20; Player.hp = Player.maxHp * hpFrac;
-    Player.maxMind = h === 'behemoth' ? 100 : h === 'archer' ? 100 + Prog.level('quiver') * 20 : h === 'speed' ? 100 + Prog.level('stamina') * 20 : h === 'shift' ? 100 + Prog.level('energy') * 25 : CONFIG.mind.max + Prog.level('mind') * 20; Player.mind = h === 'behemoth' ? 0 : Player.maxMind;
+    Player.maxMind = h === 'behemoth' ? 100 : h === 'tempest' ? 100 + Prog.level('essence') * 20 : h === 'archer' ? 100 + Prog.level('quiver') * 20 : h === 'speed' ? 100 + Prog.level('stamina') * 20 : h === 'shift' ? 100 + Prog.level('energy') * 25 : CONFIG.mind.max + Prog.level('mind') * 20; Player.mind = h === 'behemoth' ? 0 : Player.maxMind;
     for (const k in this.models) this.models[k].root.visible = false;
     if (Player.rig) { Player.rig.model = this.models[h] || null; Player.rig.mesh.material = Player.rig.model ? INVISIBLE_MAT : CHAR_MAT; }
     this.load(h); if (typeof Sovereign !== 'undefined') Sovereign.reset();
@@ -6521,8 +6521,8 @@ const Hero = {
     if (midRun) { FX.ring(Player.pos.clone(), 3, new THREE.Color(HEROES[h].color), 80); Hud.banner('TAG TEAM', HEROES[h].name + ' — ' + HEROES[h].title.toUpperCase()); Audio.heatUp(3); }
   },
 };
-function HeroUpdate(rdt, dt) { if (G.hero === 'behemoth') Behemoth.update(rdt, dt); else if (G.hero === 'archer') Archer.update(rdt, dt); else if (G.hero === 'nano') Sovereign.update(rdt, dt); else if (G.hero === 'speed') Speed.update(rdt, dt); else if (G.hero === 'shift') { Shift.update(rdt, dt); Cortex.update(rdt, dt); } else if (G.hero === 'thread') Thread.update(rdt, dt); }
-function HeroMove(dt, rdt) { if (G.hero === 'behemoth') Behemoth.updatePlayer(rdt); else if (G.hero === 'archer') Archer.updatePlayer(rdt); else if (G.hero === 'nano') Sovereign.updatePlayer(rdt); else if (G.hero === 'speed') Speed.updatePlayer(rdt); else if (G.hero === 'shift') Shift.updatePlayer(rdt); else if (G.hero === 'thread') Thread.updatePlayer(rdt); }
+function HeroUpdate(rdt, dt) { if (G.hero === 'tempest') Tempest.update(rdt, dt); else if (G.hero === 'behemoth') Behemoth.update(rdt, dt); else if (G.hero === 'archer') Archer.update(rdt, dt); else if (G.hero === 'nano') Sovereign.update(rdt, dt); else if (G.hero === 'speed') Speed.update(rdt, dt); else if (G.hero === 'shift') { Shift.update(rdt, dt); Cortex.update(rdt, dt); } else if (G.hero === 'thread') Thread.update(rdt, dt); }
+function HeroMove(dt, rdt) { if (G.hero === 'tempest') Tempest.updatePlayer(rdt); else if (G.hero === 'behemoth') Behemoth.updatePlayer(rdt); else if (G.hero === 'archer') Archer.updatePlayer(rdt); else if (G.hero === 'nano') Sovereign.updatePlayer(rdt); else if (G.hero === 'speed') Speed.updatePlayer(rdt); else if (G.hero === 'shift') Shift.updatePlayer(rdt); else if (G.hero === 'thread') Thread.updatePlayer(rdt); }
 function HeroCamera(rdt) { if (G.mode !== 'play') return; if (G.hero === 'archer') Archer.camera(rdt); else if (G.hero === 'speed') Speed.cinematic(rdt); else if (G.hero === 'shift') Shift.camera(rdt); else if (G.hero === 'thread') Thread.camera(rdt); }
 const HeroSelect = {
   open(daily, career) {
@@ -6559,6 +6559,7 @@ const HeroHud = {
     else if (G.hero === 'nano') k.innerHTML = Sovereign.keysHtml();
     else if (G.hero === 'archer') k.innerHTML = Archer.keysHtml();
     else if (G.hero === 'behemoth') k.innerHTML = Behemoth.keysHtml();
+    else if (G.hero === 'tempest') k.innerHTML = Tempest.keysHtml();
     else if (G.hero === 'thread') { k.innerHTML = ''; k.style.display = 'none'; return; }
     else k.innerHTML = '<b>HOLD LMB</b> lift · <b>RELEASE</b> throw · <b>RMB</b> drop<br><b>Q</b> push · <b>CTRL</b> dodge / slam in air<br><b>SPACE ×2</b> telekinetic jump · <b>SHIFT</b> sprint<br><b>E</b> catch · <b>1–4</b> powers · <b>F</b> booth · <b>H</b> help';
   },
@@ -6567,6 +6568,7 @@ const HeroHud = {
     if (G.hero === 'nano') return Sovereign.slot(s);
     if (G.hero === 'archer') return Archer.slot(s);
     if (G.hero === 'behemoth') return Behemoth.slot(s);
+    if (G.hero === 'tempest') return Tempest.slot(s);
     if (G.hero === 'thread') return Thread.slot(s);
     const S = Speed; const locked = s.lock && !Prog.has(s.lock);
     if (s.id === 'overdrive') return { locked, active: S.od, cd: 1 - clamp(S.v / 0.95, 0, 1) };
@@ -6585,6 +6587,7 @@ const HeroHud = {
     if (G.hero === 'nano') { Sovereign.vitals(); return; }
     if (G.hero === 'archer') { Archer.vitals(); return; }
     if (G.hero === 'behemoth') { Behemoth.vitals(); return; }
+    if (G.hero === 'tempest') { Tempest.vitals(); return; }
     if (G.hero === 'thread') { Thread.vitals(); return; }
     const S = Speed; $('lbl-mind').textContent = 'STAMINA'; $('lbl-ovl').textContent = S.od ? 'OVERDRIVE' : 'VELOCITY';
     $('ovlbar').style.width = clamp(S.v / 1.0, 0, 1) * 100 + '%'; $('ovlv').textContent = Math.round(S.s) + ' m/s · ×' + (1 / Math.max(0.02, S.ws)).toFixed(S.ws < 0.1 ? 0 : 1) + ' TIME';
@@ -10527,11 +10530,12 @@ const Mobile = (() => {
     speed: [['BLITZ', 'm0', 'big'], ['FLICK', 'm2'], ['JUMP', 'Space', 'big'], ['PHASE', 'KeyQ'], ['DISARM', 'KeyE'], ['DODGE', 'ControlLeft'], ['WHIRL', 'Digit2'], ['SONIC', 'Digit3'], ['RELAY', 'Digit4'], ['OVERDR', 'KeyR'], ['BOOTH', 'KeyF'], ['SPRINT', 'ShiftLeft']],
     shift: [['LANCE', 'm0', 'big'], ['DOMINATE', 'm2', 'big'], ['JUMP', 'Space', 'big'], ['STORM', 'Digit3'], ['CRUSH', 'Digit4'], ['SHIELD', 'Digit2'], ['READ', 'KeyF'], ['SWAP', 'KeyZ'], ['LET GO', 'KeyR'], ['PROJECT', 'KeyQ'], ['COPY ID', 'KeyE'], ['SUGGEST', 'KeyG'], ['WIPE', 'KeyX'], ['ASTRAL', 'KeyV'], ['OVERMIND', 'KeyU'], ['AUTOPILOT', 'Digit1'], ['BOARD', 'KeyB']],
     nano: [['STRIKE', 'm0', 'big'], ['GUARD', 'm2', 'big'], ['JUMP', 'Space', 'big'], ['CONSTRUCT', 'KeyQ'], ['HARVEST', 'KeyE'], ['BLADE', 'Digit1'], ['HAMMER', 'Digit2'], ['CANNON', 'Digit5'], ['SHIELD', 'Digit3'], ['WHIP', 'Digit4'], ['SWARM', 'KeyF'], ['ASSIMILATE', 'KeyG'], ['DECOYS', 'KeyX'], ['REBUILD', 'KeyR'], ['COLOSSUS', 'KeyU'], ['DOWN', 'ControlLeft']],
+    tempest: [['ATTACK', 'm0', 'big'], ['POWER', 'm2', 'big'], ['JUMP', 'Space', 'big'], ['ELEMENT', 'KeyR'], ['MOVE', 'ControlLeft'], ['FREEZE', 'Digit1'], ['CLASH', 'Digit2'], ['QUAKE', 'Digit3'], ['STORM', 'Digit4'], ['AVATAR', 'KeyU']],
     behemoth: [['SMASH', 'm0', 'big'], ['GRAB', 'm2', 'big'], ['LEAP', 'Space', 'big'], ['BOULDER', 'Digit1'], ['ROAR', 'Digit2'], ['CHARGE', 'Digit3'], ['BURST', 'Digit4'], ['CLAP', 'KeyQ'], ['SLAM', 'KeyE'], ['RAMPAGE', 'KeyU'], ['SPRINT', 'ShiftLeft']],
     archer: [['SHOOT', 'm0', 'big'], ['SNIPE', 'm2', 'big'], ['JUMP', 'Space', 'big'], ['EXPLOSIVE', 'Digit1'], ['SHOCK', 'Digit2'], ['NET', 'Digit3'], ['CLUSTER', 'Digit4'], ['STORM', 'KeyQ'], ['SMOKE', 'Digit5'], ['RICOCHET', 'KeyE'], ['GRAPPLE', 'KeyR'], ['FOCUS', 'KeyU'], ['ROLL', 'ControlLeft']],
     thread: [['BLADE', 'm0', 'big'], ['SWING', 'm2', 'big'], ['JUMP', 'Space', 'big'], ['ZIP', 'KeyQ'], ['SNARE', 'KeyE'], ['DODGE', 'ControlLeft'], ['SHURIKEN', 'Digit1'], ['TETHER', 'KeyR'], ['FOCUS', 'KeyF'], ['SMOKE', 'Digit2'], ['TRIP', 'Digit3'], ['CROUCH', 'KeyC'], ['BARRIER', 'KeyX'], ['SPRINT', 'ShiftLeft']],
   };
-  const ICON = { SHOOT: '➶', SNIPE: '⌖', EXPLOSIVE: '✸', NET: '⌗', CLUSTER: '⁂', RICOCHET: '⟲', GRAPPLE: '⚓', ROLL: '↯', FOCUS: '◎', LIFT: '✋', DROP: '⤓', JUMP: '⤒', PUSH: '⟫', CATCH: '◎', DODGE: '↯', FIRE: '✹', BARRIER: '▦', BLITZ: '⚡', FLICK: '➶', PHASE: '◌', DISARM: '✂', WHIRL: '🌀', SONIC: '◉', RELAY: '⇄', OVERDR: '⏩', BOOTH: '⌂', LANCE: '✦', DOMINATE: '🧠', STORM: '✺', CRUSH: '⬇', SHIELD: '⛨', READ: '👁', SWAP: '⇆', 'LET GO': '✕', PROJECT: '◐', 'COPY ID': '⧉', SUGGEST: '💬', WIPE: '⌫', ASTRAL: '☄', OVERMIND: '☯', AUTOPILOT: '⟳', BOARD: '▤', STRIKE: '⚔', GUARD: '⛨', CONSTRUCT: '⬡', HARVEST: '⚙', BLADE: '🗡', HAMMER: '⚒', CANNON: '◎', WHIP: '〰', SWARM: '⁂', ASSIMILATE: '⊕', DECOYS: '👥', REBUILD: '♻', COLOSSUS: '⬢', DOWN: '⤓', SWING: '⤾', ZIP: '➹', SNARE: '⌗', SHURIKEN: '✴', TETHER: '⚓', FOCUS: '◔', SMOKE: '☁', TRIP: '⌁', CROUCH: '⤵', SPRINT: '»', SMASH: '✊', GRAB: '✋', LEAP: '⤒', BOULDER: '⬣', ROAR: '◉', CHARGE: '⇒', BURST: '✚', CLAP: '≋', SLAM: '◎', RAMPAGE: '☢', '1': '1', '2': '2', '3': '3', '4': '4' };
+  const ICON = { SHOOT: '➶', SNIPE: '⌖', EXPLOSIVE: '✸', NET: '⌗', CLUSTER: '⁂', RICOCHET: '⟲', GRAPPLE: '⚓', ROLL: '↯', FOCUS: '◎', LIFT: '✋', DROP: '⤓', JUMP: '⤒', PUSH: '⟫', CATCH: '◎', DODGE: '↯', FIRE: '✹', BARRIER: '▦', BLITZ: '⚡', FLICK: '➶', PHASE: '◌', DISARM: '✂', WHIRL: '🌀', SONIC: '◉', RELAY: '⇄', OVERDR: '⏩', BOOTH: '⌂', LANCE: '✦', DOMINATE: '🧠', STORM: '✺', CRUSH: '⬇', SHIELD: '⛨', READ: '👁', SWAP: '⇆', 'LET GO': '✕', PROJECT: '◐', 'COPY ID': '⧉', SUGGEST: '💬', WIPE: '⌫', ASTRAL: '☄', OVERMIND: '☯', AUTOPILOT: '⟳', BOARD: '▤', STRIKE: '⚔', GUARD: '⛨', CONSTRUCT: '⬡', HARVEST: '⚙', BLADE: '🗡', HAMMER: '⚒', CANNON: '◎', WHIP: '〰', SWARM: '⁂', ASSIMILATE: '⊕', DECOYS: '👥', REBUILD: '♻', COLOSSUS: '⬢', DOWN: '⤓', SWING: '⤾', ZIP: '➹', SNARE: '⌗', SHURIKEN: '✴', TETHER: '⚓', FOCUS: '◔', SMOKE: '☁', TRIP: '⌁', CROUCH: '⤵', SPRINT: '»', ATTACK: '✦', POWER: '✺', ELEMENT: '⟳', MOVE: '➹', FREEZE: '❄', CLASH: '⇼', QUAKE: '≋', AVATAR: '✹', SMASH: '✊', GRAB: '✋', LEAP: '⤒', BOULDER: '⬣', ROAR: '◉', CHARGE: '⇒', BURST: '✚', CLAP: '≋', SLAM: '◎', RAMPAGE: '☢', '1': '1', '2': '2', '3': '3', '4': '4' };
   const CFG = Object.assign({ size: 1, sens: 1, assist: true, lefty: false, haptic: true, autocam: true }, Store.get('touchcfg', {}));
   const saveCfg = () => Store.set('touchcfg', CFG);
   const buzz = ms => { if (CFG.haptic && navigator.vibrate) try { navigator.vibrate(ms); } catch (e) { } };
@@ -13657,7 +13661,7 @@ const Coop = (() => {
     return out;
   }
   // ---------- partner hero ----------
-  const POWERS = { kinetic: 'FORCE PUSH', speed: 'BLUR DASH', shift: 'MIND LANCE', thread: 'THREAD SNARE', nano: 'NANO STORM', archer: 'ARROW VOLLEY', behemoth: 'THUNDER CLAP' };
+  const POWERS = { kinetic: 'FORCE PUSH', speed: 'BLUR DASH', shift: 'MIND LANCE', thread: 'THREAD SNARE', nano: 'NANO STORM', archer: 'ARROW VOLLEY', behemoth: 'THUNDER CLAP', tempest: 'ELEMENT BURST' };
   function spawnPartner() {
     const H = HEROES[S.hero]; const P = Player.pos; const at = V3(P.x + 2, P.y + 0.2, P.z + 2);
     const rig = makeCharacter('player', { torso: '#2a2f3a', legs: '#1a1d24', hood: H.color, arms: '#2a2f3a', hands: '#1a1d22', boots: '#0d0e10', eyes: H.color, belt: '#111', skin: '#b98262' }); rig.mesh.castShadow = true; scene.add(rig.mesh);
@@ -14138,7 +14142,7 @@ const GangWar = (() => {
 const Capes = (() => {
   const S = { list: [], spawnT: 6, tags: [], talk: null, npc: false };
   const TEAMS = { lantern: { name: 'BRIGHTLINE', col: '#fff2b0', glyph: '✦' }, vanguard: { name: 'VANGUARD NINE', col: '#6ab8ff', glyph: '◆' }, undertow: { name: 'UNDERTOW', col: '#9dff8a', glyph: '≈' }, free: { name: 'FREE AGENT', col: '#bff8ff', glyph: '◇' }, rogue: { name: 'ROGUE', col: '#ff3b4f', glyph: '☠' } };
-  const CALL = { kinetic: ['ATLAS', 'FULCRUM', 'TORQUE', 'GRAVITAS'], speed: ['BLINK', 'SURGE', 'VELOCITY II', 'REDLINE'], shift: ['ORACLE', 'MINDSHADE', 'ECHO', 'HALO'], thread: ['WIRE', 'SPOOL', 'FILAMENT', 'KITE'], nano: ['SOVEREIGN MK-II', 'SWARM', 'GREYGOO', 'AEGIS'], archer: ['FLETCH', 'LONGSHOT', 'VANTAGE', 'STRING'], behemoth: ['JUGGERNAUT', 'RAMPART', 'BRUTUS', 'AVALANCHE'] };
+  const CALL = { kinetic: ['ATLAS', 'FULCRUM', 'TORQUE', 'GRAVITAS'], speed: ['BLINK', 'SURGE', 'VELOCITY II', 'REDLINE'], shift: ['ORACLE', 'MINDSHADE', 'ECHO', 'HALO'], thread: ['WIRE', 'SPOOL', 'FILAMENT', 'KITE'], nano: ['SOVEREIGN MK-II', 'SWARM', 'GREYGOO', 'AEGIS'], archer: ['FLETCH', 'LONGSHOT', 'VANTAGE', 'STRING'], behemoth: ['JUGGERNAUT', 'RAMPART', 'BRUTUS', 'AVALANCHE'], tempest: ['SQUALL', 'CINDER', 'RIME', 'MONSOON'] };
   const LINES = {
     lantern: ['Brightline keeps this city lit. You\'re… freelance?', 'Mr. Vale says hi. He always says hi.', 'Our contracts pay better than gratitude, you know.'],
     vanguard: ['Vanguard Nine. We were heroes before it was a brand.', 'Nine of us. Well. Seven now.', 'Keep your nose clean and we\'ll get along.'],
@@ -14159,7 +14163,7 @@ const Capes = (() => {
   const isCape = u => u && u.cape && u.alive;
   function spot(minD, maxD) { for (let k = 0; k < 40; k++) { const a = frnd(0, TAU), r = frnd(minD, maxD); const x = Player.pos.x + Math.cos(a) * r, z = Player.pos.z + Math.sin(a) * r; if (x < 20 || x > CITY_W - 20 || z < 20 || z > CONFIG.city.quayZ - 20) continue; if (!Nav.free(x, z) || City.buildingAt(x, z)) continue; return V3(x, 0, z); } return null; }
   function spawn(opts = {}) {
-    const at = opts.at || spot(60, 150); if (!at) return null; const hid = opts.hero || fpick(['kinetic', 'speed', 'shift', 'thread', 'nano', 'archer', 'behemoth', ...Object.keys(ARCH)]); const A = ARCH[hid]; const H = HEROES[A ? A.base : hid];
+    const at = opts.at || spot(60, 150); if (!at) return null; const hid = opts.hero || fpick(['kinetic', 'speed', 'shift', 'thread', 'nano', 'archer', 'behemoth', 'tempest', ...Object.keys(ARCH)]); const A = ARCH[hid]; const H = HEROES[A ? A.base : hid];
     const rogue = opts.rogue != null ? opts.rogue : Math.random() < 0.16; const team = rogue ? 'rogue' : (opts.team || fpick(['lantern', 'lantern', 'vanguard', 'undertow', 'free']));
     const u = Units.spawn('thug', at.x, 0.03, at.z, { force: true, pal: { torso: '#2a2f3a', legs: '#1a1d24', hood: H.color, arms: '#2a2f3a', hands: '#1a1d22', boots: '#0d0e10', eyes: rogue ? '#ff2a2a' : H.color, belt: '#111', skin: '#b98262' } }); if (!u) return null;
     const name = rogue ? 'ROGUE ' + (A ? A.names[0] : H.name) : fpick(A ? A.names : CALL[hid]);
@@ -14189,8 +14193,9 @@ const Capes = (() => {
     else if (h === 'archer') tracer(from, to, '#c77dff');
   }
   // when they fight you, every hero fights like themselves
-  const RANGE = { behemoth: 6, archer: 18, thread: 13, frost: 12, shift: 15, phantom: 9, nano: 8, titan: 6, kinetic: 11, medic: 10, blaze: 14, volt: 12, speed: 4 };
+  const RANGE = { tempest: 14, behemoth: 6, archer: 18, thread: 13, frost: 12, shift: 15, phantom: 9, nano: 8, titan: 6, kinetic: 11, medic: 10, blaze: 14, volt: 12, speed: 4 };
   function vsPlayer(u) {
+    if (u.cape.hero === 'tempest') { const C0 = u.cape; C0.hero = fpick(['blaze', 'frost', 'volt']); try { vsPlayer(u); } finally { C0.hero = 'tempest'; } return; }
     const C = u.cape, h = C.hero, p = u.pos, eye = p.clone().add(V3(0, 1.5, 0)), me = Player.pos.clone().add(V3(0, 1.1, 0)), col = C.rogue ? '#ff3b4f' : ARCH[h] ? ARCH[h].tint : HEROES[h].color; const dmg = C.rogue ? 1.3 : 1;
     C.powT = C.rogue ? frnd(0.9, 1.5) : frnd(1.2, 2.0); u.action = 'swing'; u.actionT = 0;
     if (h === 'thread' || h === 'frost') { tracer(eye, me, h === 'frost' ? '#bff8ff' : '#e8ffff'); S.webT = 2.2; Player.hurt(8 * dmg, p, 'snare'); Toast.show('🕸 <b>' + C.name + '</b> WEBBED YOU — MASH SPACE', 'heat'); }
@@ -14202,6 +14207,7 @@ const Capes = (() => {
     else power(u, 'player');
   }
   function power(u, tgt) {
+    if (u.cape.hero === 'tempest') { const C0 = u.cape; C0.hero = fpick(['blaze', 'frost', 'volt']); try { power(u, tgt); } finally { C0.hero = 'tempest'; } return; }
     const C = u.cape; const col = new THREE.Color(C.rogue ? '#ff3b4f' : ARCH[C.hero] ? ARCH[C.hero].tint : HEROES[C.hero].color); const p = u.pos; const f = V3(Math.sin(u.yaw), 0, Math.cos(u.yaw)); C.powT = C.rogue ? frnd(1, 1.8) : frnd(1.4, 2.4); u.action = 'swing'; u.actionT = 0;
     const near = r => [...Units.list.filter(o => o !== u && o.alive && !o.ko && o.pos.distanceTo(p) < r && (u.thrall ? !o.thrall && (o.gang || o.cape) : (o.gang || (tgt && tgt !== 'player' && o === tgt)))), ...(tgt === 'player' && Player.pos.distanceTo(p) < r ? ['player'] : [])];
     if (C.hero === 'archer') { const T = near(30).slice(0, 4); for (let i = 0; i < Math.max(3, T.length * 2); i++) Timers.after(i * 0.08, () => { const o = T[i % Math.max(1, T.length)]; if (!o || !u.alive || u.ko) return; tracer(p.clone().add(V3(0, 1.5, 0)), tpos(o).clone().add(V3(frnd(-0.3, 0.3), 1.1, frnd(-0.3, 0.3))), '#c77dff'); hitT(u, o, o === 'player' ? 6 : 14, V3(0, 2, 0)); }); }
@@ -14233,7 +14239,7 @@ const Capes = (() => {
     if (tgt === 'player') {
       const tp = Player.pos, d = Math.hypot(tp.x - u.pos.x, tp.z - u.pos.z); u.faceYaw = Math.atan2(tp.x - u.pos.x, tp.z - u.pos.z); const R = RANGE[C.hero] || 6;
       if (C.powT <= 0 && d < 32) { vsPlayer(u); Units.step(u, 0, 0, dt); return 0; }
-      const reach = ['thread', 'frost', 'shift', 'phantom', 'nano', 'titan', 'kinetic', 'medic', 'blaze', 'volt', 'archer', 'behemoth'].includes(C.hero) ? (C.hero === 'archer' ? 30 : 20) : 2.2;
+      const reach = ['thread', 'frost', 'shift', 'phantom', 'nano', 'titan', 'kinetic', 'medic', 'blaze', 'volt', 'archer', 'behemoth', 'tempest'].includes(C.hero) ? (C.hero === 'archer' ? 30 : 20) : 2.2;
       if (d < reach && C.atkT <= 0) { C.atkT = C.rogue ? 0.6 : 0.85; attack(u, 'player'); }
       if (d > R + 3) return Units.moveTo(u, tp, speedOf(u), dt);
       if (d < R - 3 && R > 5) { const away = u.pos.clone().add(V3().subVectors(u.pos, tp).setY(0).setLength(6)); return Units.moveTo(u, away, speedOf(u) * 0.8, dt); }
@@ -14615,6 +14621,247 @@ const Behemoth = (() => {
   const keysHtml = () => '<b>WASD</b> stomp · <b>SHIFT</b> charge through · <b>HOLD SPACE</b> leap · <b>SPACE at a wall</b> climb<br><b>LMB</b> smash combo · <b>HOLD LMB</b> haymaker · <b>RMB</b> grab / throw<br><b>1</b> boulder · <b>2</b> roar · <b>3</b> shoulder charge · <b>4</b> rage burst<br><b>Q</b> thunder clap · <b>E</b> ground slam · <b>U</b> rampage (full rage)';
   function reset() { for (const R of S.rocks) scene.remove(R.m); S.rocks = []; if (S.carry && S.carry.body && S.carry.kind !== 'unit') drop(S.carry); S.carry = null; S.rage = 0; S.rampT = 0; S.cd = {}; S.size = 1.3; if (Player.rig) Player.rig.mesh.scale.setScalar(1); CamRig.dMul = 1; }
   return { S, updatePlayer, update, armour, onHurt, slot, vitals, keysHtml, reset, boulder, grab };
+})();
+
+// §TEMPEST --------------------------------------------------------------------------------------
+// TEMPEST — the element storm. Six elements on a wheel (fire, ice, lightning, earth, wind, water);
+// every attack changes with the element, two elements in a row make a combo, and the big powers
+// work on whole buildings: freeze one solid, tear slabs off two and smash them together.
+HEROES.tempest = { id: 'tempest', name: 'TEMPEST', title: 'The Element Storm', model: 'hero_tempest.glb', color: '#5ff0ff', blurb: 'Fire, ice, lightning, earth, wind and water on one wheel. Freezes buildings solid, tears two of them together, calls storms and tornadoes — and chains elements into combos.' };
+HEROES.tempest.onModel = m => { const mats = []; m.root.traverse(o => { if (o.isMesh && o.material) { o.material = o.material.clone(); if (o.material.emissive) mats.push(o.material); } }); m.root.userData.elMats = mats; };
+HERO_IDS.push('tempest');
+TREES.tempest = {
+  powers: [
+    { id: 'freeze', name: 'DEEP FREEZE', key: '1', cost: 0, req: [], desc: 'Freeze a whole building solid — and everyone near it.' },
+    { id: 'clash', name: 'TECTONIC CLASH', key: '2', cost: 0, req: [], desc: 'Tear giant slabs off two buildings and smash them together.' },
+    { id: 'quake', name: 'EARTHQUAKE', key: '3', cost: 0, req: [], desc: 'The whole block shakes. Everyone falls; cars jump.' },
+    { id: 'storm', name: 'STORM CALL', key: '4', cost: 0, req: [], desc: 'A lightning storm that strikes enemies for fifteen seconds.' },
+    { id: 'avatar', name: 'ELEMENTAL AVATAR', key: 'U (full essence)', cost: 0, req: [], desc: 'Rise into the sky with all six elements at once.' },
+  ],
+  upgrades: [
+    { id: 'potency', name: 'POTENCY', base: 0, max: 5, desc: '+15% element damage.' },
+    { id: 'essence', name: 'ESSENCE', base: 0, max: 5, desc: '+20 essence, faster refill.' },
+    { id: 'reach', name: 'REACH', base: 0, max: 5, desc: 'Bigger blasts and longer beams.' },
+    { id: 'health', name: 'HEALTH', base: 0, max: 5, desc: '+20 health.' },
+  ],
+};
+CHALLENGES_BY.tempest = [{ id: 'tpFreeze', name: 'Freeze a building with five enemies around it', reward: 700 }, { id: 'tpClash', name: 'Crush someone with Tectonic Clash', reward: 800 }, { id: 'tpCombo', name: 'Land all four element combos', reward: 900 }, { id: 'tpAvatar', name: 'Become the Elemental Avatar', reward: 900 }];
+RECORD_DEFS_BY.tempest = [['bestScore', 'Best score', v => fmt(v)], ['highestHeat', 'Highest heat', v => v || 0]];
+HERO_SLOTS.tempest = [
+  { id: 'attack', key: 'LMB', name: 'ATTACK', g: '✦' }, { id: 'power', key: 'RMB', name: 'POWER', g: '✺' }, { id: 'move', key: 'CTRL', name: 'MOVE', g: '➹' }, { id: 'element', key: 'R', name: 'ELEMENT', g: '⟳' },
+  { id: 'freeze', key: '1', name: 'FREEZE', g: '❄' }, { id: 'clash', key: '2', name: 'CLASH', g: '⇼' }, { id: 'quake', key: '3', name: 'QUAKE', g: '≋' }, { id: 'storm', key: '4', name: 'STORM', g: 'ϟ' }, { id: 'avatar', key: 'U', name: 'AVATAR', g: '✹' },
+];
+TUT_BY.tempest = [
+  ['wheel', 'ELEMENTS', '<b>R</b> turns the element wheel: fire, ice, lightning, earth, wind, water. <b>LMB</b> attacks, <b>RMB</b> is the big move, <b>CTRL</b> moves you.'],
+  ['combo', 'COMBOS', 'Attack with two elements in a row: <b>fire → ice</b> steam, <b>water → lightning</b> shock flood, <b>wind → fire</b> fire tornado, <b>earth → ice</b> glacier wall.'],
+  ['city', 'THE CITY', '<b>1</b> freezes a building solid. <b>2</b> smashes two buildings together. <b>3</b> earthquake. <b>4</b> storm. <b>U</b> at full essence: Avatar.'],
+];
+const Tempest = (() => {
+  const EL = [
+    { id: 'fire', name: 'FIRE', g: '🔥', col: '#ff6a2a' }, { id: 'ice', name: 'ICE', g: '❄', col: '#9ff4ff' }, { id: 'lightning', name: 'LIGHTNING', g: 'ϟ', col: '#d8b4ff' },
+    { id: 'earth', name: 'EARTH', g: '⬣', col: '#c8a070' }, { id: 'wind', name: 'WIND', g: '🌀', col: '#e8fff4' }, { id: 'water', name: 'WATER', g: '💧', col: '#3a9cff' },
+  ];
+  const S = { heading: 0, el: 0, cd: {}, shots: [], fx: [], frozen: new Map(), icecars: [], tornados: [], waves: [], zones: [], walls: [], last: null, combos: new Set(), charge: 0, beamT: 0, moveT: 0, move: null, blink: null, stormT: 0, stormP: null, stormTick: 0, avatarT: 0, orbs: null, wheel: null, flameT: 0 };
+  const CD = { attack: 0.28, move: 1.2, freeze: 8, clash: 12, quake: 10, storm: 18, wave: 4, tornado: 6, slab: 2.5, combo: 2.5 };
+  const COST = { freeze: 30, clash: 45, quake: 35, storm: 40, wave: 15, tornado: 20, slab: 10, move: 8 };
+  const FRIEND = { friendly: true };
+  const pot = () => (1 + Prog.level('potency') * 0.15) * (S.avatarT > 0 ? 1.4 : 1); const reach = () => 1 + Prog.level('reach') * 0.1;
+  const cur = () => EL[S.el]; const C = id => new THREE.Color((EL.find(e => e.id === id) || cur()).col);
+  const hostile = u => u.alive && !u.ko && !u.thrall && u.type !== 'civilian' && !u.ally && (u.gang || u.villain || (u.cape ? (u.cape.hostile || u.cape.rogue) : true));
+  const foes = (p, r) => Units.list.filter(u => hostile(u) && u.pos.distanceTo(p) < r);
+  const fwd = () => V3(-Math.sin(Player.yaw), 0, -Math.cos(Player.yaw));
+  const hand = () => Player.pos.clone().add(V3(0, 1.45, 0)).addScaledVector(fwd(), 0.5);
+  const aim = () => CamRig.aimPoint.clone();
+  const anger = u => { if (u.gang && !u.angry) GangAI.anger(u); };
+  const hit = (u, dmg, kv, stun, cause = 'impact') => { Units.hit(u, dmg * pot(), kv, cause, stun); anger(u); };
+  function lockOn(cone = 0.93, range = 70) { const f = V3(); camera.getWorldDirection(f); let best = null, bs = cone; for (const u of Units.list) { if (!hostile(u)) continue; const d = V3(u.pos.x - camera.position.x, u.pos.y + 1.2 - camera.position.y, u.pos.z - camera.position.z); const L = d.length(); if (L > range) continue; const s = d.divideScalar(L).dot(f); if (s > bs && losClear(camera.position, V3(u.pos.x, u.pos.y + 1.2, u.pos.z), 0.3)) { bs = s; best = u; } } return best; }
+  // ---------- little visual helpers ----------
+  const ICEMAT = new THREE.MeshStandardMaterial({ color: 0xbff4ff, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.55, emissive: new THREE.Color(0.1, 0.35, 0.5), depthWrite: false });
+  const ICEBOX = new THREE.BoxGeometry(1.15, 2.2, 1.15);
+  const ROCKMAT = new THREE.MeshStandardMaterial({ color: 0x6a5a48, roughness: 0.95, flatShading: true });
+  function addFx(m, life, upd, fade = true) { scene.add(m); S.fx.push({ m, t: life, life, upd, fade }); return m; }
+  function bolt(a, b, col, life = 0.16, segs = 9) { const pts = []; for (let i = 0; i <= segs; i++) { const p = a.clone().lerp(b, i / segs); if (i > 0 && i < segs) p.add(V3(frnd(-0.5, 0.5), frnd(-0.5, 0.5), frnd(-0.5, 0.5))); pts.push(p); } addFx(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: col.clone().multiplyScalar(2.2), toneMapped: false, transparent: true })), life); FX.glow(b.clone(), 1.6, col.r * 2, col.g * 2, col.b * 2, 0.15); }
+  function sky(p, col) { bolt(p.clone().add(V3(frnd(-3, 3), 45, frnd(-3, 3))), p.clone(), col, 0.22, 14); Shake.at(p, 0.25, 50); Audio.explosion ? Audio.explosion(p, 0.3) : 0; }
+  // ---------- freezing ----------
+  function freezeUnit(u, t) { if (!u.alive) return; let F = S.frozen.get(u); if (!F) { const m = new THREE.Mesh(ICEBOX, ICEMAT); scene.add(m); F = { m, t: 0 }; S.frozen.set(u, F); } F.t = Math.max(F.t, t); u.stunT = Math.max(u.stunT || 0, t); hit(u, 6, null, t, 'snare'); }
+  function freezeCar(v, t) { if (S.icecars.some(F => F.v === v)) return; const m = new THREE.Mesh(new THREE.BoxGeometry((v.half ? v.half.x : 1) * 2 + 0.4, (v.half ? v.half.y : 0.8) * 2 + 0.4, (v.half ? v.half.z : 2) * 2 + 0.4), ICEMAT); scene.add(m); S.icecars.push({ v, m, t }); }
+  function updateFrozen(dt) {
+    for (const [u, F] of S.frozen) { F.t -= dt; if (F.t <= 0 || !u.alive) { scene.remove(F.m); FX.sparks(u.pos.clone().add(V3(0, 1, 0)), 10, 0.5, new THREE.Color(1.6, 2.2, 2.4)); S.frozen.delete(u); continue; } F.m.position.set(u.pos.x, u.pos.y + 1, u.pos.z); u.stunT = Math.max(u.stunT || 0, 0.2); }
+    for (let i = S.icecars.length - 1; i >= 0; i--) { const F = S.icecars[i]; F.t -= dt; if (F.t <= 0 || !F.v.alive || !F.v.body) { scene.remove(F.m); S.icecars.splice(i, 1); continue; } const t = F.v.body.translation(), q = F.v.body.rotation(); F.m.position.set(t.x, t.y, t.z); F.m.quaternion.set(q.x, q.y, q.z, q.w); if (isDyn(F.v)) { F.v.body.setLinvel({ x: 0, y: Math.min(0, F.v.body.linvel().y), z: 0 }, true); F.v.body.setAngvel({ x: 0, y: 0, z: 0 }, true); } }
+  }
+  // ---------- projectiles ----------
+  function shot(kind, opts = {}) { const from = opts.from || hand(); const col = C(kind === 'slab' ? 'earth' : kind); const big = kind === 'slab';
+    const m = big ? new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.2, 1.6), ROCKMAT) : new THREE.Mesh(new THREE.SphereGeometry(kind === 'fire' ? 0.35 : 0.22, 10, 8), new THREE.MeshBasicMaterial({ color: col.clone().multiplyScalar(2.2), toneMapped: false }));
+    m.position.copy(from); scene.add(m); const t = opts.tgt !== undefined ? opts.tgt : lockOn(); const to = t ? V3(t.pos.x, t.pos.y + 1.1, t.pos.z) : aim();
+    S.shots.push({ kind, m, pos: from.clone(), vel: to.sub(from).normalize().multiplyScalar(big ? 40 : 60).add(V3(0, big ? 3 : 0, 0)), tgt: t, life: 2.5, col }); }
+  function impact(s, p) { const k = s.kind, R = reach();
+    if (k === 'fire') Explosions.blast(p, 4.5 * R, 0.55, FRIEND);
+    else if (k === 'ice') { FX.ring(p.clone().add(V3(0, 0.4, 0)), 3 * R, s.col.clone().multiplyScalar(1.6), 40); for (const u of foes(p, 3 * R)) { freezeUnit(u, 3.5); hit(u, 14, null, 3.5, 'snare'); } for (const o of objs) if (o.kind === 'car' && o.body) { const t = o.body.translation(); if (Math.hypot(t.x - p.x, t.z - p.z) < 3 * R) freezeCar(o, 5); } }
+    else if (k === 'slab') { FX.dust(p, 30, 5); Shake.at(p, 0.6, 60); Audio.thud(p, 1.5); for (const u of foes(p, 5 * R)) hit(u, 55, V3().subVectors(u.pos, p).setY(0).normalize().multiplyScalar(14).add(V3(0, 9, 0)), 2.5); shove(p, 7, 22); }
+  }
+  function updateShots(dt) { for (let i = S.shots.length - 1; i >= 0; i--) { const s = S.shots[i]; s.life -= dt; let at = null;
+    if (s.tgt && s.tgt.alive && !s.tgt.ko) { const to = V3(s.tgt.pos.x, s.tgt.pos.y + 1.1, s.tgt.pos.z).sub(s.pos); s.vel.lerp(to.normalize().multiplyScalar(s.vel.length()), Math.min(1, dt * 8)); } else if (s.kind === 'slab') s.vel.y -= 12 * dt;
+    const step = s.vel.clone().multiplyScalar(dt), L = step.length(), dir = step.clone().divideScalar(L || 1);
+    for (const u of Units.list) { if (!hostile(u)) continue; const c = V3(u.pos.x, u.pos.y + 1.1, u.pos.z).sub(s.pos); const t = clamp(c.dot(dir), 0, L); if (c.addScaledVector(dir, -t).length() < (s.kind === 'slab' ? 1.6 : 0.9)) { at = s.pos.clone().addScaledVector(dir, t); if (s.kind !== 'fire' && s.kind !== 'slab') hit(u, 20, dir.clone().multiplyScalar(5).add(V3(0, 2, 0)), 0.8); break; } }
+    if (!at) { const h = castRay(s.pos.x, s.pos.y, s.pos.z, dir.x, dir.y, dir.z, L + 0.3, GROUPS.losStatic); if (h) at = s.pos.clone().addScaledVector(dir, h.toi); else if (s.pos.y + step.y < 0.1) at = s.pos.clone().setY(0.2); }
+    s.pos.add(step); s.m.position.copy(s.pos); if (s.kind === 'slab') { s.m.rotation.x += dt * 3; s.m.rotation.y += dt * 2; } else if (Math.random() < 0.6) FX.sparks(s.pos.clone(), 1, 0.2, s.col.clone().multiplyScalar(1.6));
+    if (at || s.life <= 0) { impact(s, at || s.pos); scene.remove(s.m); S.shots.splice(i, 1); } } }
+  function shove(p, r, power, cone) { for (const o of objs) { if (!o.body || o.kind === 'unit' || o.heldBy) continue; const t = o.body.translation(); const d = V3(t.x - p.x, 0, t.z - p.z); const L = d.length(); if (L > r) continue; if (cone && d.clone().normalize().dot(cone) < 0.4) continue; if (!isDyn(o)) { if (!o.grabbable || o.kind === 'heli' || o.kind === 'walker' || o.kind === 'walkerleg' || (o.fixed && o.kind !== 'car' && o.kind !== 'prop')) continue; } const k = power * (1 - L / r); const m = (o.mass || 500) / 60; impulse(o, d.x / (L || 1) * k * m, k * 0.45 * m, d.z / (L || 1) * k * m); } }
+  // ---------- the six elements: LMB ----------
+  function chain(first, from, n, dmg, col) { let a = from, u = first; const seen = new Set(); for (let i = 0; i < n && u; i++) { seen.add(u); const b = V3(u.pos.x, u.pos.y + 1.2, u.pos.z); bolt(a, b, col); hit(u, (u.wetT > G.time ? 2 : 1) * dmg, V3(0, 2, 0), u.wetT > G.time ? 2.5 : 1, 'shock'); a = b; u = Units.list.filter(o => hostile(o) && !seen.has(o) && o.pos.distanceTo(u.pos) < 14 * reach()).sort((x, y) => x.pos.distanceTo(u.pos) - y.pos.distanceTo(u.pos))[0]; } }
+  function spikes(from, dir) { for (let i = 0; i < 8; i++) Timers.after(i * 0.05, () => { const p = from.clone().addScaledVector(dir, 2 + i * 1.7 * reach()).setY(0); const m = new THREE.Mesh(new THREE.ConeGeometry(0.7, 3.2, 6), ROCKMAT); m.position.copy(p); addFx(m, 1.6, (F, k) => { const g = Math.min(1, (F.life - F.t) * 8); m.scale.set(1, g, 1); m.position.y = 1.6 * g - (F.t < 0.4 ? (0.4 - F.t) * 8 : 0); }, false); FX.dust(p, 6, 1.5); for (const u of foes(p, 1.8)) hit(u, 26, V3(0, 15, 0), 1.6); }); Audio.thud(from, 0.8); }
+  function gust(p, f, power = 1) { FX.ring(p.clone().addScaledVector(f, 4).add(V3(0, 1.2, 0)), 6, C('wind').multiplyScalar(1.4), 50); for (const u of foes(p, 15 * reach())) { const d = V3().subVectors(u.pos, p).setY(0); if (d.clone().normalize().dot(f) < 0.5) continue; hit(u, 10 * power, f.clone().multiplyScalar(22 * power).add(V3(0, 7, 0)), 1.5); } shove(p, 16 * reach(), 30 * power, f); Audio.whoosh && Audio.whoosh(); }
+  function whip(p, f) { const t = lockOn(0.85, 14); const end = t ? V3(t.pos.x, t.pos.y + 1.2, t.pos.z) : p.clone().addScaledVector(f, 10).add(V3(0, 1.2, 0)); bolt(hand(), end, C('water'), 0.25, 6); for (const u of foes(p, 10 * reach())) { const d = V3().subVectors(u.pos, p).setY(0); if (d.clone().normalize().dot(f) < 0.7) continue; hit(u, 24, d.normalize().multiplyScalar(-9).add(V3(0, 4, 0)), 1.2); u.wetT = G.time + 8; } FX.sparks(end, 14, 0.5, C('water').multiplyScalar(1.6)); }
+  function attack(id) { const P = Player, f = fwd(); S.act = { k: 'push', t: 0 }; S.heading = P.yaw + Math.PI;
+    if (id === 'fire') shot('fire'); else if (id === 'ice') { shot('ice'); }
+    else if (id === 'lightning') { const t = lockOn(0.9, 60 * reach()); if (t) chain(t, hand(), 5, 24, C('lightning')); else bolt(hand(), aim(), C('lightning')); }
+    else if (id === 'earth') spikes(P.pos.clone(), V3().subVectors(aim(), P.pos).setY(0).normalize());
+    else if (id === 'wind') gust(P.pos.clone(), f); else if (id === 'water') whip(P.pos.clone(), f); }
+  // ---------- combos: two elements in a row ----------
+  const COMBOS = { 'fire>ice': 'STEAM BLAST', 'water>lightning': 'SHOCK FLOOD', 'wind>fire': 'FIRE TORNADO', 'earth>ice': 'GLACIER WALL' };
+  function combo(key, p) { const name = COMBOS[key]; Hud.banner(name, 'ELEMENT COMBO'); S.combos.add(key); if (S.combos.size >= 4) Challenges.flag && Challenges.flag('tpCombo'); Shake.add(0.4);
+    if (key === 'fire>ice') { const m = new THREE.Mesh(new THREE.SphereGeometry(9, 16, 12), new THREE.MeshBasicMaterial({ color: 0xeef4f8, transparent: true, opacity: 0.7, depthWrite: false })); m.position.copy(p).setY(Math.max(2, p.y)); addFx(m, 4, (F) => m.scale.setScalar(1 + (F.life - F.t) * 0.08)); for (const u of foes(p, 10)) { hit(u, 25, V3(0, 3, 0), 4); u.sees = false; u.lastSeenT = -99; u.tgt = null; } }
+    else if (key === 'water>lightning') { FX.ring(p.clone().add(V3(0, 0.3, 0)), 11, C('lightning').multiplyScalar(2), 90); for (const u of foes(p, 12)) { bolt(p.clone().add(V3(0, 4, 0)), V3(u.pos.x, u.pos.y + 1, u.pos.z), C('lightning')); hit(u, 55, V3(0, 4, 0), 3.5, 'shock'); } }
+    else if (key === 'wind>fire') tornado(p, true);
+    else if (key === 'earth>ice') { const f = fwd(), r = V3(-f.z, 0, f.x); const yaw = Math.atan2(r.x, r.z); const m = new THREE.Mesh(new THREE.BoxGeometry(1.6, 6, 16), ICEMAT); m.position.copy(p).setY(3); m.rotation.y = yaw; const col = addStaticBox(p.x, 3, p.z, 0.8, 3, 8, yaw); addFx(m, 20, null); S.walls.push({ col, t: 20 }); for (const u of foes(p, 7)) freezeUnit(u, 5); FX.dust(p, 30, 6); } }
+  // ---------- the big element moves: RMB ----------
+  function tornado(p, fire) { const m = new THREE.Mesh(new THREE.ConeGeometry(6, 20, 18, 1, true), new THREE.MeshBasicMaterial({ color: fire ? 0xff7a2a : 0xe8f4ff, transparent: true, opacity: fire ? 0.55 : 0.4, side: THREE.DoubleSide, depthWrite: false })); m.rotation.x = Math.PI; m.position.copy(p).setY(10); scene.add(m); S.tornados.push({ p: p.clone().setY(0), d: fwd(), m, t: 7, fire, hitT: new Map() }); }
+  function updateTornados(dt) { for (let i = S.tornados.length - 1; i >= 0; i--) { const T = S.tornados[i]; T.t -= dt; T.p.addScaledVector(T.d, 2.5 * dt); T.m.position.set(T.p.x, 10, T.p.z); T.m.rotation.y += dt * 9; T.m.material.opacity = (T.fire ? 0.55 : 0.4) * Math.min(1, T.t);
+      if (Math.random() < 0.5) FX.sparks(T.p.clone().add(V3(frnd(-4, 4), frnd(0, 14), frnd(-4, 4))), 2, 0.4, T.fire ? new THREE.Color(2.6, 1, 0.3) : new THREE.Color(1.8, 1.9, 2));
+      for (const u of foes(T.p, 11 * reach())) { if ((T.hitT.get(u) || 0) > G.time) continue; T.hitT.set(u, G.time + 0.6); const d = V3().subVectors(u.pos, T.p).setY(0); const tg = V3(-d.z, 0, d.x).normalize(); hit(u, T.fire ? 16 : 6, tg.multiplyScalar(10).addScaledVector(d.normalize(), -3).add(V3(0, 11, 0)), 1.5); }
+      for (const o of objs) { if (!o.body || o.kind === 'unit' || o.heldBy || !isDyn(o)) continue; const t = o.body.translation(); const d = V3(t.x - T.p.x, 0, t.z - T.p.z); const L = d.length(); if (L > 13) continue; const tg = V3(-d.z, 0, d.x).normalize(); o.body.setLinvel({ x: tg.x * 11 - d.x / (L || 1) * 4, y: t.y < 12 ? 8 : 1, z: tg.z * 11 - d.z / (L || 1) * 4 }, true); }
+      for (const o of objs) { if (!o.body || isDyn(o) || o.kind !== 'car') continue; const t = o.body.translation(); if (Math.hypot(t.x - T.p.x, t.z - T.p.z) < 7) impulse(o, 0, (o.mass || 900) * 0.2, 0); }
+      if (T.t <= 0) { scene.remove(T.m); S.tornados.splice(i, 1); } } }
+  function wave() { const f = fwd(); const m = new THREE.Mesh(new THREE.BoxGeometry(14 * reach(), 2.6, 1.6), new THREE.MeshStandardMaterial({ color: 0x3a9cff, transparent: true, opacity: 0.6, roughness: 0.1, emissive: new THREE.Color(0.05, 0.2, 0.5) })); scene.add(m); S.waves.push({ p0: Player.pos.clone().setY(0), d: f, s: 1, m, hit: new Set() }); Audio.whoosh && Audio.whoosh(); }
+  function updateWaves(dt) { for (let i = S.waves.length - 1; i >= 0; i--) { const W = S.waves[i]; W.s += 22 * dt; const c = W.p0.clone().addScaledVector(W.d, W.s); W.m.position.set(c.x, 1.3, c.z); W.m.rotation.y = Math.atan2(W.d.x, W.d.z); W.m.material.opacity = 0.6 * Math.min(1, (32 - W.s) / 6);
+      for (const u of foes(c, 9 * reach())) { if (W.hit.has(u)) continue; const rel = V3().subVectors(u.pos, W.p0); const along = rel.dot(W.d), side = Math.abs(rel.dot(V3(-W.d.z, 0, W.d.x))); if (Math.abs(along - W.s) < 2 && side < 7 * reach()) { W.hit.add(u); u.wetT = G.time + 8; hit(u, 22, W.d.clone().multiplyScalar(16).add(V3(0, 5, 0)), 2); } }
+      if (Math.random() < 0.7) FX.sparks(c.clone().add(V3(frnd(-6, 6), 2, frnd(-1, 1))), 3, 0.4, new THREE.Color(0.6, 1.4, 2.6)); shove(c, 4, 10, W.d);
+      if (W.s > 32) { scene.remove(W.m); S.waves.splice(i, 1); } } }
+  function power(id, held, rel, rdt) { const P = Player;
+    if (id === 'fire') { if (!held) return; if (!Player.spend(14 * rdt)) return; S.act = { k: 'push', t: 0 }; S.heading = P.yaw + Math.PI; S.flameT -= rdt; const f = V3(); camera.getWorldDirection(f); const from = hand();
+      for (let i = 0; i < 3; i++) FX.sparks(from.clone().addScaledVector(f, frnd(1, 11 * reach())).add(V3(frnd(-0.8, 0.8), frnd(-0.5, 0.8), frnd(-0.8, 0.8))), 1, 0.3, new THREE.Color(2.8, frnd(0.6, 1.4), 0.2));
+      if (S.flameT <= 0) { S.flameT = 0.12; for (const u of foes(P.pos, 12 * reach())) { const d = V3(u.pos.x - from.x, u.pos.y + 1 - from.y, u.pos.z - from.z); if (d.clone().normalize().dot(f) > 0.88) hit(u, 9, d.normalize().multiplyScalar(1.5), 0.4, 'fire'); } for (const o of objs) if (o.kind === 'car' && o.body) { const t = o.body.translation(); const d = V3(t.x - from.x, t.y - from.y, t.z - from.z); if (d.length() < 12 * reach() && d.normalize().dot(f) > 0.85) Vehicles.damage(o, 10, V3(t.x, t.y, t.z), 'fire'); } } return; }
+    if (id === 'ice') { if (!held) { if (S.beam) { scene.remove(S.beam); S.beam = null; } return; } if (!Player.spend(12 * rdt)) return; S.act = { k: 'push', t: 0 }; S.heading = P.yaw + Math.PI; const f = V3(); camera.getWorldDirection(f); const from = hand(); const L = 38 * reach(); const h = castRay(camera.position.x, camera.position.y, camera.position.z, f.x, f.y, f.z, L, GROUPS.losStatic); const end = camera.position.clone().addScaledVector(f, h ? h.toi : L);
+      if (!S.beam) { S.beam = new THREE.Line(new THREE.BufferGeometry().setFromPoints([from, end]), new THREE.LineBasicMaterial({ color: new THREE.Color('#9ff4ff').multiplyScalar(2.4), toneMapped: false })); scene.add(S.beam); } S.beam.geometry.setFromPoints([from, end]); if (Math.random() < 0.5) FX.sparks(end.clone(), 3, 0.3, new THREE.Color(1.6, 2.3, 2.6));
+      const dir = V3().subVectors(end, from); const DL = dir.length(); dir.divideScalar(DL || 1); for (const u of Units.list) { if (!hostile(u)) continue; const c = V3(u.pos.x, u.pos.y + 1, u.pos.z).sub(from); const t = clamp(c.dot(dir), 0, DL); if (c.addScaledVector(dir, -t).length() < 1.3) freezeUnit(u, 5); }
+      for (const o of objs) if (o.kind === 'car' && o.body) { const t = o.body.translation(); const c = V3(t.x, t.y, t.z).sub(from); const tt = clamp(c.dot(dir), 0, DL); if (c.addScaledVector(dir, -tt).length() < 2.2) freezeCar(o, 8); } return; }
+    if (id === 'lightning') { if (held) { S.charge = Math.min(1, S.charge + rdt * 0.9); if (Math.random() < 0.4) FX.sparks(hand(), 2, 0.3, C('lightning').multiplyScalar(2)); return; } if (!rel) return; const c = S.charge; S.charge = 0; if (c < 0.15) return; const p = aim(); sky(p, C('lightning')); FX.ring(p.clone().add(V3(0, 0.3, 0)), 7 * reach(), C('lightning').multiplyScalar(2), 70); for (const u of foes(p, 7 * reach() * (1 + c * 0.4))) { const wet = u.wetT > G.time; hit(u, (40 + 60 * c) * (wet ? 1.8 : 1), V3().subVectors(u.pos, p).setY(0).normalize().multiplyScalar(6).add(V3(0, 5, 0)), 3, 'shock'); } for (const u of Units.list) if (hostile(u) && u.wetT > G.time && u.pos.distanceTo(p) < 25) bolt(p.clone().add(V3(0, 1, 0)), V3(u.pos.x, u.pos.y + 1, u.pos.z), C('lightning')); return; }
+    if (!rel && !(held && Input.tap('throw'))) return;
+    if (id === 'earth') { if (ready('slab')) { FX.dust(P.pos.clone(), 18, 3); shot('slab', { from: P.pos.clone().add(V3(0, 3, 0)) }); Audio.thud(P.pos, 1); } }
+    else if (id === 'wind') { if (ready('tornado')) tornado(aim()); }
+    else if (id === 'water') { if (ready('wave')) wave(); }
+  }
+  const ready = k => { if ((S.cd[k] || 0) > 0) { Toast.show(k.toUpperCase() + ' · ' + Math.ceil(S.cd[k]) + ' s', 'heat'); return false; } if (Player.mind < (COST[k] || 0)) { Toast.show('NOT ENOUGH ESSENCE', 'heat'); Hud.flashMind && Hud.flashMind(); return false; } S.cd[k] = CD[k] * (S.avatarT > 0 ? 0.4 : 1); Player.mind -= COST[k] || 0; return true; };
+  // ---------- the city powers ----------
+  function aimBuilding() { const f = V3(); camera.getWorldDirection(f); const o = camera.position; const h = castRay(o.x, o.y, o.z, f.x, f.y, f.z, 160, GROUPS.losStatic); if (!h) return null; const p = o.clone().addScaledVector(f, h.toi + 0.5); const b = City.buildingAt(p.x, p.z); return b ? { b, p: o.clone().addScaledVector(f, h.toi) } : null; }
+  const bCenter = b => V3((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2);
+  function deepFreeze() { const A = aimBuilding(); const col = C('ice');
+    if (!A) { const p = aim(); FX.ring(p.clone().add(V3(0, 0.3, 0)), 12, col.clone().multiplyScalar(1.8), 90); for (const u of foes(p, 12)) freezeUnit(u, 6); for (const o of objs) if (o.kind === 'car' && o.body) { const t = o.body.translation(); if (Math.hypot(t.x - p.x, t.z - p.z) < 12) freezeCar(o, 10); } Toast.show('<b>DEEP FREEZE</b>'); return; }
+    const b = A.b, w = b.x1 - b.x0 + 0.8, d = b.z1 - b.z0 + 0.8, H = Math.min(b.h, 200) + 0.6, c = bCenter(b);
+    const shell = new THREE.Mesh(new THREE.BoxGeometry(w, H, d), ICEMAT.clone()); shell.position.set(c.x, 0, c.z); addFx(shell, 22, (F) => { const g = Math.min(1, (F.life - F.t) / 1.6); shell.scale.y = Math.max(0.01, g); shell.position.y = H * g / 2; shell.material.opacity = 0.5 * Math.min(1, F.t / 3); }, false);
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(w + 18, 0.06, d + 18), new THREE.MeshStandardMaterial({ color: 0xd8f8ff, roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.6 })); floor.position.set(c.x, 0.04, c.z); addFx(floor, 22, (F) => { floor.material.opacity = 0.6 * Math.min(1, F.t / 3); }, false);
+    S.zones.push({ x0: b.x0 - 9, x1: b.x1 + 9, z0: b.z0 - 9, z1: b.z1 + 9, t: 22 });
+    for (const pane of City.glassPanes) if (pane.alive && pane.center.x > b.x0 - 1.5 && pane.center.x < b.x1 + 1.5 && pane.center.z > b.z0 - 1.5 && pane.center.z < b.z1 + 1.5) Destruction.shatter(pane, c.clone().setY(2), 6);
+    let n = 0; for (const u of Units.list) if (hostile(u) && u.pos.x > b.x0 - 9 && u.pos.x < b.x1 + 9 && u.pos.z > b.z0 - 9 && u.pos.z < b.z1 + 9) { freezeUnit(u, 7); n++; }
+    for (const o of objs) if (o.kind === 'car' && o.body) { const t = o.body.translation(); if (t.x > b.x0 - 9 && t.x < b.x1 + 9 && t.z > b.z0 - 9 && t.z < b.z1 + 9) freezeCar(o, 14); }
+    for (let i = 0; i < 40; i++) Timers.after(i * 0.04, () => FX.sparks(V3(frnd(b.x0, b.x1), frnd(0, H), frnd(0, 1) < 0.5 ? b.z0 : b.z1), 3, 0.5, new THREE.Color(1.6, 2.3, 2.6)));
+    Shake.add(0.4); Audio.glass && Audio.glass(c, 1); Hud.banner('DEEP FREEZE', n ? n + ' FROZEN' : 'THE BUILDING IS ICE'); if (n >= 5) Challenges.flag && Challenges.flag('tpFreeze'); }
+  function clash() { const A = aimBuilding(); if (!A) { Toast.show('AIM AT A BUILDING', 'heat'); return false; } const a = A.b; const ca = bCenter(a);
+    let b = null, bd = 1e9; for (const o of City.buildings) { if (o === a || o.h < 6) continue; const dx = Math.max(o.x0 - a.x1, a.x0 - o.x1, 0), dz = Math.max(o.z0 - a.z1, a.z0 - o.z1, 0); const gap = Math.hypot(dx, dz); if (gap < 5 || gap > 70) continue; if (gap < bd) { bd = gap; b = o; } }
+    if (!b) { Toast.show('NO SECOND BUILDING CLOSE ENOUGH', 'heat'); return false; }
+    // the two facing walls, and the middle of the street between them
+    const cb = bCenter(b); const pa = V3(clamp(cb.x, a.x0, a.x1), 0, clamp(cb.z, a.z0, a.z1)), pb = V3(clamp(pa.x, b.x0, b.x1), 0, clamp(pa.z, b.z0, b.z1)); pa.set(clamp(pb.x, a.x0, a.x1), 0, clamp(pb.z, a.z0, a.z1));
+    const M = pa.clone().lerp(pb, 0.5); const H = Math.min(14, a.h, b.h); const dir = V3().subVectors(pb, pa).setY(0); const gap = dir.length(); dir.normalize(); const yaw = Math.atan2(dir.x, dir.z);
+    Destruction.breach(a, pa.clone().setY(H / 2), dir.clone(), 4); Timers.after(0.05, () => Destruction.breach(b, pb.clone().setY(H / 2), dir.clone().negate(), 4));
+    Hud.banner('TECTONIC CLASH', 'THE BUILDINGS COME TOGETHER'); Shake.add(0.5); Audio.thud(M, 1.5);
+    const slab = (from, to) => { const m = new THREE.Mesh(new THREE.BoxGeometry(12, H, 3), ROCKMAT); m.position.copy(from).setY(H / 2); m.rotation.y = yaw; addFx(m, 25, (F) => { const k = clamp((F.life - F.t) / 0.9, 0, 1); const e = k * k; m.position.lerpVectors(from, to, e).setY(H / 2 + (k < 1 ? Math.sin(k * Math.PI) * 1.5 : 0)); if (k < 1 && Math.random() < 0.6) FX.dust(m.position.clone().setY(0.5), 4, 3); if (F.t < 2) m.position.y -= (2 - F.t) * H / 2; }, false); };
+    slab(pa.clone(), M.clone().addScaledVector(dir, -1.5)); slab(pb.clone(), M.clone().addScaledVector(dir, 1.5));
+    Timers.after(0.9, () => { Shake.add(1); FX.dust(M.clone(), 60, 10); FX.sparks(M.clone().setY(H / 2), 40, 1.2, new THREE.Color(1.4, 1.1, 0.8)); Audio.thud(M, 2); Audio.explosion && Audio.explosion(M, 0.8);
+      let crushed = 0; for (const u of Units.list) { if (!u.alive || u.ko || u.ally || u.type === 'civilian') continue; const rel = V3().subVectors(u.pos, pa).setY(0); const t = clamp(rel.dot(dir), 0, gap); if (rel.addScaledVector(dir, -t).length() < 7) { hit(u, 220, V3(frnd(-3, 3), 16, frnd(-3, 3)), 4); crushed++; } }
+      for (const o of objs) if (o.kind === 'car' && o.body) { const t = o.body.translation(); const rel = V3(t.x - pa.x, 0, t.z - pa.z); const tt = clamp(rel.dot(dir), 0, gap); if (rel.addScaledVector(dir, -tt).length() < 7) { Vehicles.damage(o, 200, V3(t.x, t.y, t.z)); Vehicles.crumple && Vehicles.crumple(o, M, 0.8); impulse(o, 0, (o.mass || 900) * 12, 0); } }
+      const col = addStaticBox(M.x, H / 2, M.z, 6, H / 2, 3, yaw); S.walls.push({ col, t: 23 }); Heat.chaos && Heat.chaos(CONFIG.heatGain.breach * 3, M);
+      if (crushed) { Toast.show('<b>CRUSHED</b> · ' + crushed); Challenges.flag && Challenges.flag('tpClash'); } });
+    return true; }
+  function quake() { const p = Player.pos.clone(); Hud.banner('EARTHQUAKE', 'THE BLOCK SHAKES'); for (let i = 0; i < 10; i++) Timers.after(i * 0.2, () => Shake.add(0.35)); Audio.thud(p, 2);
+    for (let i = 0; i < 14; i++) { const q = p.clone().add(V3(frnd(-30, 30), 0, frnd(-30, 30))); if (!City.buildingAt(q.x, q.z)) Decals.add(V3(q.x, 0.03, q.z), V3(0, 1, 0), frnd(2, 5), 2); FX.dust(q, 10, 4); }
+    for (const u of foes(p, 40 * reach())) hit(u, 22, V3(frnd(-4, 4), 7, frnd(-4, 4)), 3);
+    for (const o of objs) { if (!o.body || o.kind === 'unit' || o.heldBy || (!isDyn(o) && o.kind !== 'car' && o.kind !== 'prop')) continue; if (!o.grabbable) continue; const t = o.body.translation(); if (Math.hypot(t.x - p.x, t.z - p.z) > 40) continue; impulse(o, frnd(-1, 1) * (o.mass || 500) * 2, (o.mass || 500) * frnd(5, 9), frnd(-1, 1) * (o.mass || 500) * 2); }
+    for (const pane of City.glassPanes) if (pane.alive && pane.center.distanceTo(p) < 40 && Math.random() < 0.5) Destruction.shatter(pane, pane.center.clone().add(V3(0, -1, 0)), 4); Peds.scare && Peds.scare(p, 60); }
+  function storm() { S.stormT = 15; S.stormP = Player.pos.clone(); Hud.banner('STORM CALL', 'THE SKY IS ON YOUR SIDE'); }
+  function updateStorm(dt) { if (S.stormT <= 0) return; S.stormT -= dt; S.stormTick -= dt; if (S.stormTick > 0) return; S.stormTick = 0.35; const T = foes(S.stormP, 45 * reach()); const u = T.length ? T[Math.floor(Math.random() * T.length)] : null; const p = u ? u.pos.clone() : S.stormP.clone().add(V3(frnd(-30, 30), 0, frnd(-30, 30))); sky(p, C('lightning')); if (u) hit(u, 45, V3(0, 5, 0), 2, 'shock'); }
+  // ---------- the body ----------
+  function updatePlayer(dt) {
+    const P = Player; const sens = CONFIG.camera.sens * settings.sens;
+    P.yaw -= Input.mouse.dx * sens; P.pitch = clamp(P.pitch - Input.mouse.dy * sens * (settings.invertY ? -1 : 1), -1.35, 1.1);
+    P.yaw -= Input.pad.rx * CONFIG.camera.padSens * dt * settings.sens; P.pitch = clamp(P.pitch - Input.pad.ry * CONFIG.camera.padSens * 0.7 * dt, -1.35, 1.1);
+    P.iframes = (P.iframes || 0) - dt; S.moveT -= dt;
+    const [mx, my] = Input.move(); const camF = V3(-Math.sin(P.yaw), 0, -Math.cos(P.yaw)), camR = V3(Math.cos(P.yaw), 0, -Math.sin(P.yaw)); const wish = V3().addScaledVector(camF, my).addScaledVector(camR, mx);
+    const mv = S.moveT > 0 ? S.move : null; const avatar = S.avatarT > 0;
+    let speed = Input.down('sprint') ? 14 : 7.5; if (mv === 'ice') speed = 22; if (mv === 'earth') speed = 19; if (mv === 'wind') speed = 18;
+    const tgt = mv === 'water' ? S.jetDir.clone().multiplyScalar(30) : wish.multiplyScalar(speed);
+    P.vel.x = damp(P.vel.x, tgt.x, mv === 'water' ? 25 : P.grounded ? 10 : 3, dt); P.vel.z = damp(P.vel.z, tgt.z, mv === 'water' ? 25 : P.grounded ? 10 : 3, dt);
+    if (avatar) { P.vel.y = damp(P.vel.y, (S.avatarY - P.pos.y) * 2, 4, dt); }
+    else if (P.grounded) { P.vel.y = Math.max(P.vel.y, -1); if (Input.tap('jump')) { P.vel.y = 10.5; P.grounded = false; } }
+    else { P.vel.y += -24 * dt; if ((mv === 'wind' || cur().id === 'wind') && Input.down('jump')) P.vel.y = Math.max(P.vel.y, mv === 'wind' ? 5 : -2.5); }
+    if (mv === 'ice' && P.grounded && Math.random() < 0.5) FX.sparks(P.pos.clone().add(V3(0, 0.1, 0)), 2, 0.2, new THREE.Color(1.6, 2.3, 2.6));
+    if (mv === 'earth') for (const u of foes(P.pos, 2.6)) if (!u._bowl || G.time - u._bowl > 0.8) { u._bowl = G.time; hit(u, 24, V3(P.vel.x, 0, P.vel.z).normalize().multiplyScalar(12).add(V3(0, 7, 0)), 1.5); }
+    let want = { x: P.vel.x * dt, y: P.vel.y * dt, z: P.vel.z * dt };
+    if (S.blink) { const b = S.blink; S.blink = null; want = { x: b.x - P.pos.x, y: b.y - P.pos.y, z: b.z - P.pos.z }; P.vel.set(0, 0, 0); }
+    else { P.ctl.computeColliderMovement(P.collider, want, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.player); const m = P.ctl.computedMovement(); want = { x: m.x, y: m.y, z: m.z }; }
+    const t = P.body.translation(); const nx = t.x + want.x, ny = t.y + want.y, nz = t.z + want.z;
+    P.body.setNextKinematicTranslation({ x: nx, y: ny, z: nz }); P.pos.set(nx, ny - 0.9, nz);
+    P.grounded = P.ctl.computedGrounded(); if (P.grounded && P.vel.y < 0) P.vel.y = 0;
+    P.speed2 = P.vel.x * P.vel.x + P.vel.z * P.vel.z; P.inCover = City.isCovered(P.pos); if (P.pos.y < -40) P.spawn(MIDX, 2, 40);
+    const act = S.act && S.act.t < 0.4 || Input.down('throw'); const aimYaw = P.yaw + Math.PI, moveYaw = Math.atan2(P.vel.x, P.vel.z);
+    S.heading += angDiff(S.heading, act ? aimYaw : P.speed2 > 0.1 ? moveYaw : S.heading) * Math.min(1, dt * 12);
+    const rig = P.rig; if (!rig) return; if (S.act) S.act.t += dt; rig.mesh.position.copy(P.pos); rig.mesh.rotation.set(0, S.heading, 0);
+    poseRig(rig, { t: G.time, speed: P.grounded ? Math.sqrt(P.speed2) * 0.85 : 0, air: !P.grounded, action: act ? 'push' : null, at: S.act ? S.act.t : 0, aimPitch: P.pitch * 0.6 }, dt);
+    if (avatar || (!P.grounded && cur().id === 'wind' && Input.down('jump'))) { rig.bones.uaL.rotation.set(0, 0, 1.2); rig.bones.uaR.rotation.set(0, 0, -1.2); }
+    // the coat glows with the element
+    const mats = rig.model && rig.model.root.userData.elMats; if (mats) { const c = C(cur().id).multiplyScalar(0.35 + 0.15 * Math.sin(G.time * 4)); for (const m of mats) m.emissive.copy(c); }
+    orbs(dt);
+  }
+  function move() { const P = Player, id = cur().id; S.move = id; Audio.whoosh && Audio.whoosh();
+    if (id === 'fire') { P.vel.y = 21; const f = fwd(); P.vel.x += f.x * 8; P.vel.z += f.z * 8; P.grounded = false; Explosions.blast(P.pos.clone(), 3.5, 0.4, FRIEND); S.moveT = 0.1; }
+    else if (id === 'ice') S.moveT = 3;
+    else if (id === 'lightning') { const f = V3(); camera.getWorldDirection(f); const o = camera.position; const h = castRay(o.x, o.y, o.z, f.x, f.y, f.z, 40, GROUPS.losStatic); let to = o.clone().addScaledVector(f, h ? Math.max(0, h.toi - 1.2) : 40); if (to.distanceTo(P.pos) > 32) to = P.pos.clone().add(V3().subVectors(to, P.pos).setLength(32)); to.y = Math.max(0.05, to.y); if (City.buildingAt(to.x, to.z)) { Toast.show('NO ROOM THERE', 'heat'); return; } bolt(P.pos.clone().add(V3(0, 1, 0)), to.clone().add(V3(0, 1, 0)), C('lightning'), 0.25, 12); FX.ring(to.clone(), 3, C('lightning').multiplyScalar(2), 40); for (const u of foes(to, 4)) hit(u, 20, V3(0, 6, 0), 1.5, 'shock'); S.blink = V3(to.x, to.y + 0.9, to.z); P.iframes = 0.3; S.moveT = 0.1; }
+    else if (id === 'earth') S.moveT = 2.5;
+    else if (id === 'wind') { S.moveT = 4; P.vel.y = Math.max(P.vel.y, 9); P.grounded = false; }
+    else if (id === 'water') { S.moveT = 0.45; S.jetDir = fwd(); P.iframes = 0.4; FX.sparks(P.pos.clone().add(V3(0, 0.5, 0)), 20, 0.6, C('water').multiplyScalar(1.6)); } }
+  function orbs(dt) { const on = S.avatarT > 0; if (on && !S.orbs) { S.orbs = EL.map(e => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(e.col).multiplyScalar(2.4), toneMapped: false })); scene.add(m); return m; }); }
+    if (!on && S.orbs) { for (const m of S.orbs) scene.remove(m); S.orbs = null; } if (!S.orbs) return; S.orbs.forEach((m, i) => { const a = G.time * 2.2 + i / 6 * TAU; m.position.set(Player.pos.x + Math.cos(a) * 1.6, Player.pos.y + 1.3 + Math.sin(G.time * 3 + i) * 0.3, Player.pos.z + Math.sin(a) * 1.6); }); }
+  // ---------- the hands ----------
+  function update(rdt, dt) {
+    if (G.mode !== 'play') return; for (const k in S.cd) S.cd[k] -= rdt; const P = Player;
+    P.mind = Math.min(P.maxMind, P.mind + (9 + Prog.level('essence') * 2) * rdt * (S.avatarT > 0 ? 0 : 1));
+    if (Input.pressedKey('KeyR')) { S.el = (S.el + 1) % EL.length; FX.ring(P.pos.clone().add(V3(0, 1, 0)), 2.4, C(cur().id).multiplyScalar(1.8), 40); Audio.ui && Audio.ui(1.2); Tut.done && Tut.done('wheel'); if (S.beam) { scene.remove(S.beam); S.beam = null; } S.charge = 0; }
+    const id = cur().id;
+    if (Input.down('grab') && (S.cd.attack || 0) <= 0) { S.cd.attack = S.avatarT > 0 ? 0.35 : id === 'lightning' ? 0.4 : id === 'earth' || id === 'wind' ? 0.55 : CD.attack;
+      const L = S.last; const key = L && G.time - L.t < 1.8 && L.el !== id ? L.el + '>' + id : null;
+      if (key && COMBOS[key] && (S.cd.combo || 0) <= 0) { S.cd.combo = CD.combo; combo(key, lockOn() ? lockOn().pos.clone() : aim()); Tut.done && Tut.done('combo'); }
+      else if (S.avatarT > 0) { for (const e of EL) attack(e.id); }
+      else attack(id);
+      S.last = { el: id, t: G.time }; }
+    power(id, Input.down('throw'), Input.up('throw'), rdt);
+    if (Input.tap('dodge') && (S.cd.move || 0) <= 0) { if (Player.mind >= COST.move) { S.cd.move = CD.move; Player.mind -= COST.move; move(); } }
+    const go = (k, fn, key) => { if (!Input.pressedKey(key)) return; if (!ready(k)) return; if (fn() === false) { S.cd[k] = 0; Player.mind += COST[k]; } else Tut.done && Tut.done('city'); };
+    go('freeze', deepFreeze, 'Digit1'); go('clash', clash, 'Digit2'); go('quake', quake, 'Digit3'); go('storm', storm, 'Digit4');
+    if (Input.pressedKey('KeyU')) { if (S.avatarT > 0) { S.avatarT = 0.01; } else if (P.mind < P.maxMind - 0.5) Toast.show('AVATAR NEEDS FULL ESSENCE · ' + Math.round(P.mind / P.maxMind * 100) + '%', 'heat'); else { S.avatarT = 25; S.avatarY = Math.max(P.pos.y, 0) + 9; Hud.banner('ELEMENTAL AVATAR', 'ALL SIX AT ONCE'); Shake.add(0.6); FX.ring(P.pos.clone(), 10, new THREE.Color(2, 2, 2), 100); Challenges.flag && Challenges.flag('tpAvatar'); } }
+    if (S.avatarT > 0) { S.avatarT -= rdt; P.mind = P.maxMind * S.avatarT / 25; if (S.avatarT <= 0) { S.avatarT = 0; P.mind = 0; Toast.show('THE AVATAR FADES'); } }
+    updateShots(rdt); updateFrozen(rdt); updateTornados(rdt); updateWaves(rdt); updateStorm(rdt);
+    for (let i = S.fx.length - 1; i >= 0; i--) { const F = S.fx[i]; F.t -= rdt; if (F.upd) F.upd(F, rdt); if (F.fade && F.m.material && F.m.material.transparent) F.m.material.opacity = Math.max(0, Math.min(F.m.material.opacity, F.t / Math.min(F.life, 1))); if (F.t <= 0) { scene.remove(F.m); S.fx.splice(i, 1); } }
+    for (let i = S.walls.length - 1; i >= 0; i--) { const W = S.walls[i]; W.t -= rdt; if (W.t <= 0) { world.removeRigidBody(W.col.body); S.walls.splice(i, 1); } }
+    // the ice floor: people slip and fall
+    for (let i = S.zones.length - 1; i >= 0; i--) { const Z = S.zones[i]; Z.t -= rdt; if (Z.t <= 0) { S.zones.splice(i, 1); continue; } for (const u of Units.list) if (hostile(u) && !S.frozen.has(u) && u.pos.x > Z.x0 && u.pos.x < Z.x1 && u.pos.z > Z.z0 && u.pos.z < Z.z1 && Math.random() < rdt * 0.6) hit(u, 2, V3(frnd(-3, 3), 3, frnd(-3, 3)), 1.2); }
+    wheelHud();
+  }
+  function wheelHud() { if (!S.wheel) { const d = document.createElement('div'); d.id = 'elwheel'; d.style.cssText = 'position:fixed;left:50%;bottom:118px;transform:translateX(-50%);display:flex;gap:6px;z-index:30;pointer-events:none;font:600 11px/1 system-ui,sans-serif;letter-spacing:.08em'; d.innerHTML = EL.map((e, i) => `<div data-i="${i}" style="padding:5px 8px;border-radius:10px;background:rgba(10,14,20,.55);color:${e.col};border:1px solid rgba(255,255,255,.12);transition:transform .15s">${e.g} ${e.name}</div>`).join(''); document.body.appendChild(d); S.wheel = d; }
+    S.wheel.style.display = G.hero === 'tempest' && G.mode === 'play' ? 'flex' : 'none'; [...S.wheel.children].forEach((c, i) => { const on = i === S.el; c.style.transform = on ? 'scale(1.18)' : 'scale(1)'; c.style.borderColor = on ? EL[i].col : 'rgba(255,255,255,.12)'; c.style.opacity = on ? '1' : '.55'; }); }
+  function slot(s) { if (s.id === 'attack') return { locked: false, active: Input.down('grab'), cd: 0 }; if (s.id === 'power') return { locked: false, active: Input.down('throw'), cd: clamp(Math.max(S.cd.slab || 0, S.cd.tornado || 0, S.cd.wave || 0) / 6, 0, 1) }; if (s.id === 'element') return { locked: false, active: false, cd: 0 }; if (s.id === 'avatar') return { locked: false, active: S.avatarT > 0, cd: 1 - Player.mind / Player.maxMind }; const cd = S.cd[s.id] || 0; return { locked: false, active: s.id === 'storm' && S.stormT > 0, cd: clamp(cd / (CD[s.id] || 1), 0, 1) }; }
+  function vitals() { $('lbl-mind').textContent = 'ESSENCE'; const e = cur(); $('lbl-ovl').textContent = S.avatarT > 0 ? 'AVATAR' : e.name; $('ovlbar').style.width = (S.avatarT > 0 ? S.avatarT / 25 * 100 : S.el === 2 && S.charge > 0 ? S.charge * 100 : 100) + '%'; $('ovlbar').style.background = e.col; $('ovlv').textContent = S.avatarT > 0 ? Math.ceil(S.avatarT) + ' s' : e.g; $('hoperow').classList.add('hidden'); }
+  const keysHtml = () => '<b>R</b> next element · <b>LMB</b> attack · <b>RMB</b> element power · <b>CTRL</b> element move<br>🔥 fireball / flamethrower / rocket jump · ❄ shards / frost beam / skate · ϟ chain / charged strike / blink<br>⬣ spikes / slab throw / boulder roll · 🌀 gust / tornado / fly · 💧 whip / tidal wave / jet<br><b>1</b> deep freeze · <b>2</b> tectonic clash · <b>3</b> earthquake · <b>4</b> storm · <b>U</b> avatar';
+  function reset() { for (const s of S.shots) scene.remove(s.m); S.shots = []; for (const F of S.fx) scene.remove(F.m); S.fx = []; for (const [, F] of S.frozen) scene.remove(F.m); S.frozen.clear(); for (const F of S.icecars) scene.remove(F.m); S.icecars = []; for (const T of S.tornados) scene.remove(T.m); S.tornados = []; for (const W of S.waves) scene.remove(W.m); S.waves = []; for (const W of S.walls) world.removeRigidBody(W.col.body); S.walls = []; S.zones = []; if (S.beam) { scene.remove(S.beam); S.beam = null; } S.avatarT = 0; S.stormT = 0; S.cd = {}; S.charge = 0; S.moveT = 0; S.blink = null; orbs(0); if (S.wheel) S.wheel.style.display = 'none'; }
+  return { S, EL, updatePlayer, update, slot, vitals, keysHtml, reset, deepFreeze, clash, quake, storm, attack, move, combo };
 })();
 
 // §TURF -----------------------------------------------------------------------------------------
@@ -15513,7 +15760,7 @@ async function boot() {
   G.mode = 'title';
   $('loading').style.display = 'none';
   Menus.showTitle();
-  window.KINETIC = { G, Player, Heat, Units, Vehicles, Air, Walker, Prog, Records, TK, Catch, Shield, Vortex, Overload, Game, City, Props, Tut, Peds, Projectiles, Speed, Hero, Mobile, Design, DayNight, Defence, Hospital, Interiors, Phone, Thread, Threads, Snare, Ninja, Courses, CitySim, Incidents, Counters, Lieutenants, Leaders, Rivals, Reputation, Career, Crimes, Contracts, Job, Apt, Phone, Beacons, GangAI, spawnGang, spawnAlly, FACTIONS, Rescue, Pacer, Hazards, Shift, Heists, Critters, Guards, CloseCall, Debug, Score, Challenges, Cosmetics, Dampen, liftCap, CONFIG, world: () => world, camera, scene, IntKit, Net, Activities, WorldPlus, Emote, Cortex, Sovereign, CamRig, Acro, Chair, Villains, Forge, Coop, Freerun, SuitHUD, GPS, Explosions, Contracts, Job, Turf, Arms, CityMap, Phone, Archer, Behemoth, Helmet, Missions, Career, Shared, Net, Music, Audio, Capes, Cortex: typeof Cortex !== "undefined" ? Cortex : null, RoomExtras, Bot, ChairOps, Ops, GangWar, HEROES, Input, Menus, Photo, Replay };
+  window.KINETIC = { G, Player, Heat, Units, Vehicles, Air, Walker, Prog, Records, TK, Catch, Shield, Vortex, Overload, Game, City, Props, Tut, Peds, Projectiles, Speed, Hero, Mobile, Design, DayNight, Defence, Hospital, Interiors, Phone, Thread, Threads, Snare, Ninja, Courses, CitySim, Incidents, Counters, Lieutenants, Leaders, Rivals, Reputation, Career, Crimes, Contracts, Job, Apt, Phone, Beacons, GangAI, spawnGang, spawnAlly, FACTIONS, Rescue, Pacer, Hazards, Shift, Heists, Critters, Guards, CloseCall, Debug, Score, Challenges, Cosmetics, Dampen, liftCap, CONFIG, world: () => world, camera, scene, IntKit, Net, Activities, WorldPlus, Emote, Cortex, Sovereign, CamRig, Acro, Chair, Villains, Forge, Coop, Freerun, SuitHUD, GPS, Explosions, Contracts, Job, Turf, Arms, CityMap, Phone, Archer, Behemoth, Tempest, Helmet, Missions, Career, Shared, Net, Music, Audio, Capes, Cortex: typeof Cortex !== "undefined" ? Cortex : null, RoomExtras, Bot, ChairOps, Ops, GangWar, HEROES, Input, Menus, Photo, Replay };
   if (BENCH) Game.start({});
   requestAnimationFrame(t => { lastNow = t; frame(t); });
 }
