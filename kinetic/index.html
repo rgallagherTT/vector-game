@@ -3480,6 +3480,7 @@ const Player = {
   hurt(d, from, cause) {
     if (typeof Sovereign !== 'undefined' && Sovereign.onHurt(d, from)) return;
     if (G.hero === 'shift' && typeof Cortex !== 'undefined') d *= Cortex.armour();
+    if (G.hero === 'behemoth' && typeof Behemoth !== 'undefined') { if (cause === 'fall') return; d *= Behemoth.armour(); Behemoth.onHurt(d); }
     if (this.detained || G.mode !== 'play' || G.god) return;
     if (this.iframes > 0 || (this.dodgeT > 0)) return;
     if (G.hero === 'speed' && Speed.phasing) return;
@@ -5539,12 +5540,12 @@ const Prog = {
   get data() { return this.all[G.hero] || this.all.kinetic; },
   tree() { return TREES[G.hero] || TREES.kinetic; },
   save() { Store.set(this.key(G.hero), this.data); },
-  has(id) { return !!this.data.unlocked[id] || G.allUnlocked; },
+  has(id) { return true; }, // the whole power tree is free
   level(id) { return G.allUnlocked ? (this.tree().upgrades.find(u => u.id === id) || { max: 5 }).max : (this.data.levels[id] || 0); },
-  upCost(u) { return Math.round(u.base * Math.pow(this.level(u.id) + 1, 1.55)); },
-  canUnlock(p) { return !this.data.unlocked[p.id] && this.data.kinesis >= p.cost && p.req.every(r => this.data.unlocked[r]) && (!p.reqLift || (this.data.levels.lift || 0) >= p.reqLift); },
-  unlock(p) { if (!this.canUnlock(p)) return false; this.data.kinesis -= p.cost; this.data.unlocked[p.id] = true; this.save(); Audio.ui(2); return true; },
-  upgrade(u) { const c = this.upCost(u); if (this.level(u.id) >= u.max || this.data.kinesis < c) return false; this.data.kinesis -= c; this.data.levels[u.id] = this.level(u.id) + 1; this.save(); Audio.ui(1.5); return true; },
+  upCost(u) { return 0; },
+  canUnlock(p) { return !this.data.unlocked[p.id] && p.req.every(r => this.data.unlocked[r]) && (!p.reqLift || (this.data.levels.lift || 0) >= p.reqLift); },
+  unlock(p) { if (!this.canUnlock(p)) return false; this.data.unlocked[p.id] = true; this.save(); Audio.ui(2); return true; },
+  upgrade(u) { const c = this.upCost(u); if (this.level(u.id) >= u.max) return false; this.data.levels[u.id] = this.level(u.id) + 1; this.save(); Audio.ui(1.5); return true; },
   earn(n, h = G.hero) { const d = this.all[h] || this.data; d.kinesis += n; d.total += n; Store.set(this.key(h), d); },
 };
 const CHALLENGES = [
@@ -6505,14 +6506,14 @@ const Hero = {
     G.hero = h; Store.set('hero', h);
     // leave the previous hero's powers in a clean state
     TK.release(); if (Shield.active) Shield.drop(); if (Catch.active) Catch.release(); if (Vortex.active) Vortex.release(); Player.levitating = false; Outline.show(null); Tether.hide();
-    Speed.reset(); if (typeof Archer !== 'undefined') Archer.reset(); if (typeof Shift !== 'undefined') Shift.reset(); if (typeof Thread !== 'undefined') { Thread.reset(); Courses.stop(); } if (typeof Cortex !== 'undefined') Cortex.reset();
+    Speed.reset(); if (typeof Archer !== 'undefined') Archer.reset(); if (typeof Behemoth !== 'undefined') Behemoth.reset(); if (typeof Shift !== 'undefined') Shift.reset(); if (typeof Thread !== 'undefined') { Thread.reset(); Courses.stop(); } if (typeof Cortex !== 'undefined') Cortex.reset();
     const speedy = h === 'speed' || h === 'thread';
     if (Player.collider) Player.collider.setCollisionGroups(speedy ? ig(GRP.PLAYER, GRP.STATIC | GRP.WALKER) : GROUPS.player);
     if (Player.ctl) Player.ctl.setApplyImpulsesToDynamicBodies(!speedy && h !== 'nano');
     if (City.quayWall) City.quayWall.setCollisionGroups(speedy ? ig(GRP.STATIC, GRP.UNIT) : ig(GRP.STATIC, GRP.PLAYER | GRP.UNIT));
     const hpFrac = midRun ? Player.hp / Player.maxHp : 1;
-    Player.maxHp = CONFIG.player.hp + Prog.level('health') * 20; Player.hp = Player.maxHp * hpFrac;
-    Player.maxMind = h === 'archer' ? 100 + Prog.level('quiver') * 20 : h === 'speed' ? 100 + Prog.level('stamina') * 20 : h === 'shift' ? 100 + Prog.level('energy') * 25 : CONFIG.mind.max + Prog.level('mind') * 20; Player.mind = Player.maxMind;
+    Player.maxHp = h === 'behemoth' ? 300 + Prog.level('health') * 30 : CONFIG.player.hp + Prog.level('health') * 20; Player.hp = Player.maxHp * hpFrac;
+    Player.maxMind = h === 'behemoth' ? 100 : h === 'archer' ? 100 + Prog.level('quiver') * 20 : h === 'speed' ? 100 + Prog.level('stamina') * 20 : h === 'shift' ? 100 + Prog.level('energy') * 25 : CONFIG.mind.max + Prog.level('mind') * 20; Player.mind = h === 'behemoth' ? 0 : Player.maxMind;
     for (const k in this.models) this.models[k].root.visible = false;
     if (Player.rig) { Player.rig.model = this.models[h] || null; Player.rig.mesh.material = Player.rig.model ? INVISIBLE_MAT : CHAR_MAT; }
     this.load(h); if (typeof Sovereign !== 'undefined') Sovereign.reset();
@@ -6520,8 +6521,8 @@ const Hero = {
     if (midRun) { FX.ring(Player.pos.clone(), 3, new THREE.Color(HEROES[h].color), 80); Hud.banner('TAG TEAM', HEROES[h].name + ' — ' + HEROES[h].title.toUpperCase()); Audio.heatUp(3); }
   },
 };
-function HeroUpdate(rdt, dt) { if (G.hero === 'archer') Archer.update(rdt, dt); else if (G.hero === 'nano') Sovereign.update(rdt, dt); else if (G.hero === 'speed') Speed.update(rdt, dt); else if (G.hero === 'shift') { Shift.update(rdt, dt); Cortex.update(rdt, dt); } else if (G.hero === 'thread') Thread.update(rdt, dt); }
-function HeroMove(dt, rdt) { if (G.hero === 'archer') Archer.updatePlayer(rdt); else if (G.hero === 'nano') Sovereign.updatePlayer(rdt); else if (G.hero === 'speed') Speed.updatePlayer(rdt); else if (G.hero === 'shift') Shift.updatePlayer(rdt); else if (G.hero === 'thread') Thread.updatePlayer(rdt); }
+function HeroUpdate(rdt, dt) { if (G.hero === 'behemoth') Behemoth.update(rdt, dt); else if (G.hero === 'archer') Archer.update(rdt, dt); else if (G.hero === 'nano') Sovereign.update(rdt, dt); else if (G.hero === 'speed') Speed.update(rdt, dt); else if (G.hero === 'shift') { Shift.update(rdt, dt); Cortex.update(rdt, dt); } else if (G.hero === 'thread') Thread.update(rdt, dt); }
+function HeroMove(dt, rdt) { if (G.hero === 'behemoth') Behemoth.updatePlayer(rdt); else if (G.hero === 'archer') Archer.updatePlayer(rdt); else if (G.hero === 'nano') Sovereign.updatePlayer(rdt); else if (G.hero === 'speed') Speed.updatePlayer(rdt); else if (G.hero === 'shift') Shift.updatePlayer(rdt); else if (G.hero === 'thread') Thread.updatePlayer(rdt); }
 function HeroCamera(rdt) { if (G.mode !== 'play') return; if (G.hero === 'archer') Archer.camera(rdt); else if (G.hero === 'speed') Speed.cinematic(rdt); else if (G.hero === 'shift') Shift.camera(rdt); else if (G.hero === 'thread') Thread.camera(rdt); }
 const HeroSelect = {
   open(daily, career) {
@@ -6557,6 +6558,7 @@ const HeroHud = {
     else if (G.hero === 'shift') k.innerHTML = Shift.keysHtml();
     else if (G.hero === 'nano') k.innerHTML = Sovereign.keysHtml();
     else if (G.hero === 'archer') k.innerHTML = Archer.keysHtml();
+    else if (G.hero === 'behemoth') k.innerHTML = Behemoth.keysHtml();
     else if (G.hero === 'thread') { k.innerHTML = ''; k.style.display = 'none'; return; }
     else k.innerHTML = '<b>HOLD LMB</b> lift · <b>RELEASE</b> throw · <b>RMB</b> drop<br><b>Q</b> push · <b>CTRL</b> dodge / slam in air<br><b>SPACE ×2</b> telekinetic jump · <b>SHIFT</b> sprint<br><b>E</b> catch · <b>1–4</b> powers · <b>F</b> booth · <b>H</b> help';
   },
@@ -6564,6 +6566,7 @@ const HeroHud = {
     if (G.hero === 'shift') return Shift.slot(s);
     if (G.hero === 'nano') return Sovereign.slot(s);
     if (G.hero === 'archer') return Archer.slot(s);
+    if (G.hero === 'behemoth') return Behemoth.slot(s);
     if (G.hero === 'thread') return Thread.slot(s);
     const S = Speed; const locked = s.lock && !Prog.has(s.lock);
     if (s.id === 'overdrive') return { locked, active: S.od, cd: 1 - clamp(S.v / 0.95, 0, 1) };
@@ -6581,6 +6584,7 @@ const HeroHud = {
     if (G.hero === 'shift') { Shift.vitals(); return; }
     if (G.hero === 'nano') { Sovereign.vitals(); return; }
     if (G.hero === 'archer') { Archer.vitals(); return; }
+    if (G.hero === 'behemoth') { Behemoth.vitals(); return; }
     if (G.hero === 'thread') { Thread.vitals(); return; }
     const S = Speed; $('lbl-mind').textContent = 'STAMINA'; $('lbl-ovl').textContent = S.od ? 'OVERDRIVE' : 'VELOCITY';
     $('ovlbar').style.width = clamp(S.v / 1.0, 0, 1) * 100 + '%'; $('ovlv').textContent = Math.round(S.s) + ' m/s · ×' + (1 / Math.max(0.02, S.ws)).toFixed(S.ws < 0.1 ? 0 : 1) + ' TIME';
@@ -10523,10 +10527,11 @@ const Mobile = (() => {
     speed: [['BLITZ', 'm0', 'big'], ['FLICK', 'm2'], ['JUMP', 'Space', 'big'], ['PHASE', 'KeyQ'], ['DISARM', 'KeyE'], ['DODGE', 'ControlLeft'], ['WHIRL', 'Digit2'], ['SONIC', 'Digit3'], ['RELAY', 'Digit4'], ['OVERDR', 'KeyR'], ['BOOTH', 'KeyF'], ['SPRINT', 'ShiftLeft']],
     shift: [['LANCE', 'm0', 'big'], ['DOMINATE', 'm2', 'big'], ['JUMP', 'Space', 'big'], ['STORM', 'Digit3'], ['CRUSH', 'Digit4'], ['SHIELD', 'Digit2'], ['READ', 'KeyF'], ['SWAP', 'KeyZ'], ['LET GO', 'KeyR'], ['PROJECT', 'KeyQ'], ['COPY ID', 'KeyE'], ['SUGGEST', 'KeyG'], ['WIPE', 'KeyX'], ['ASTRAL', 'KeyV'], ['OVERMIND', 'KeyU'], ['AUTOPILOT', 'Digit1'], ['BOARD', 'KeyB']],
     nano: [['STRIKE', 'm0', 'big'], ['GUARD', 'm2', 'big'], ['JUMP', 'Space', 'big'], ['CONSTRUCT', 'KeyQ'], ['HARVEST', 'KeyE'], ['BLADE', 'Digit1'], ['HAMMER', 'Digit2'], ['CANNON', 'Digit5'], ['SHIELD', 'Digit3'], ['WHIP', 'Digit4'], ['SWARM', 'KeyF'], ['ASSIMILATE', 'KeyG'], ['DECOYS', 'KeyX'], ['REBUILD', 'KeyR'], ['COLOSSUS', 'KeyU'], ['DOWN', 'ControlLeft']],
+    behemoth: [['SMASH', 'm0', 'big'], ['GRAB', 'm2', 'big'], ['LEAP', 'Space', 'big'], ['BOULDER', 'Digit1'], ['ROAR', 'Digit2'], ['CHARGE', 'Digit3'], ['BURST', 'Digit4'], ['CLAP', 'KeyQ'], ['SLAM', 'KeyE'], ['RAMPAGE', 'KeyU'], ['SPRINT', 'ShiftLeft']],
     archer: [['SHOOT', 'm0', 'big'], ['SNIPE', 'm2', 'big'], ['JUMP', 'Space', 'big'], ['EXPLOSIVE', 'Digit1'], ['SHOCK', 'Digit2'], ['NET', 'Digit3'], ['CLUSTER', 'Digit4'], ['STORM', 'KeyQ'], ['SMOKE', 'Digit5'], ['RICOCHET', 'KeyE'], ['GRAPPLE', 'KeyR'], ['FOCUS', 'KeyU'], ['ROLL', 'ControlLeft']],
     thread: [['BLADE', 'm0', 'big'], ['SWING', 'm2', 'big'], ['JUMP', 'Space', 'big'], ['ZIP', 'KeyQ'], ['SNARE', 'KeyE'], ['DODGE', 'ControlLeft'], ['SHURIKEN', 'Digit1'], ['TETHER', 'KeyR'], ['FOCUS', 'KeyF'], ['SMOKE', 'Digit2'], ['TRIP', 'Digit3'], ['CROUCH', 'KeyC'], ['BARRIER', 'KeyX'], ['SPRINT', 'ShiftLeft']],
   };
-  const ICON = { SHOOT: '➶', SNIPE: '⌖', EXPLOSIVE: '✸', NET: '⌗', CLUSTER: '⁂', RICOCHET: '⟲', GRAPPLE: '⚓', ROLL: '↯', FOCUS: '◎', LIFT: '✋', DROP: '⤓', JUMP: '⤒', PUSH: '⟫', CATCH: '◎', DODGE: '↯', FIRE: '✹', BARRIER: '▦', BLITZ: '⚡', FLICK: '➶', PHASE: '◌', DISARM: '✂', WHIRL: '🌀', SONIC: '◉', RELAY: '⇄', OVERDR: '⏩', BOOTH: '⌂', LANCE: '✦', DOMINATE: '🧠', STORM: '✺', CRUSH: '⬇', SHIELD: '⛨', READ: '👁', SWAP: '⇆', 'LET GO': '✕', PROJECT: '◐', 'COPY ID': '⧉', SUGGEST: '💬', WIPE: '⌫', ASTRAL: '☄', OVERMIND: '☯', AUTOPILOT: '⟳', BOARD: '▤', STRIKE: '⚔', GUARD: '⛨', CONSTRUCT: '⬡', HARVEST: '⚙', BLADE: '🗡', HAMMER: '⚒', CANNON: '◎', WHIP: '〰', SWARM: '⁂', ASSIMILATE: '⊕', DECOYS: '👥', REBUILD: '♻', COLOSSUS: '⬢', DOWN: '⤓', SWING: '⤾', ZIP: '➹', SNARE: '⌗', SHURIKEN: '✴', TETHER: '⚓', FOCUS: '◔', SMOKE: '☁', TRIP: '⌁', CROUCH: '⤵', SPRINT: '»', '1': '1', '2': '2', '3': '3', '4': '4' };
+  const ICON = { SHOOT: '➶', SNIPE: '⌖', EXPLOSIVE: '✸', NET: '⌗', CLUSTER: '⁂', RICOCHET: '⟲', GRAPPLE: '⚓', ROLL: '↯', FOCUS: '◎', LIFT: '✋', DROP: '⤓', JUMP: '⤒', PUSH: '⟫', CATCH: '◎', DODGE: '↯', FIRE: '✹', BARRIER: '▦', BLITZ: '⚡', FLICK: '➶', PHASE: '◌', DISARM: '✂', WHIRL: '🌀', SONIC: '◉', RELAY: '⇄', OVERDR: '⏩', BOOTH: '⌂', LANCE: '✦', DOMINATE: '🧠', STORM: '✺', CRUSH: '⬇', SHIELD: '⛨', READ: '👁', SWAP: '⇆', 'LET GO': '✕', PROJECT: '◐', 'COPY ID': '⧉', SUGGEST: '💬', WIPE: '⌫', ASTRAL: '☄', OVERMIND: '☯', AUTOPILOT: '⟳', BOARD: '▤', STRIKE: '⚔', GUARD: '⛨', CONSTRUCT: '⬡', HARVEST: '⚙', BLADE: '🗡', HAMMER: '⚒', CANNON: '◎', WHIP: '〰', SWARM: '⁂', ASSIMILATE: '⊕', DECOYS: '👥', REBUILD: '♻', COLOSSUS: '⬢', DOWN: '⤓', SWING: '⤾', ZIP: '➹', SNARE: '⌗', SHURIKEN: '✴', TETHER: '⚓', FOCUS: '◔', SMOKE: '☁', TRIP: '⌁', CROUCH: '⤵', SPRINT: '»', SMASH: '✊', GRAB: '✋', LEAP: '⤒', BOULDER: '⬣', ROAR: '◉', CHARGE: '⇒', BURST: '✚', CLAP: '≋', SLAM: '◎', RAMPAGE: '☢', '1': '1', '2': '2', '3': '3', '4': '4' };
   const CFG = Object.assign({ size: 1, sens: 1, assist: true, lefty: false, haptic: true, autocam: true }, Store.get('touchcfg', {}));
   const saveCfg = () => Store.set('touchcfg', CFG);
   const buzz = ms => { if (CFG.haptic && navigator.vibrate) try { navigator.vibrate(ms); } catch (e) { } };
@@ -13652,7 +13657,7 @@ const Coop = (() => {
     return out;
   }
   // ---------- partner hero ----------
-  const POWERS = { kinetic: 'FORCE PUSH', speed: 'BLUR DASH', shift: 'MIND LANCE', thread: 'THREAD SNARE', nano: 'NANO STORM', archer: 'ARROW VOLLEY' };
+  const POWERS = { kinetic: 'FORCE PUSH', speed: 'BLUR DASH', shift: 'MIND LANCE', thread: 'THREAD SNARE', nano: 'NANO STORM', archer: 'ARROW VOLLEY', behemoth: 'THUNDER CLAP' };
   function spawnPartner() {
     const H = HEROES[S.hero]; const P = Player.pos; const at = V3(P.x + 2, P.y + 0.2, P.z + 2);
     const rig = makeCharacter('player', { torso: '#2a2f3a', legs: '#1a1d24', hood: H.color, arms: '#2a2f3a', hands: '#1a1d22', boots: '#0d0e10', eyes: H.color, belt: '#111', skin: '#b98262' }); rig.mesh.castShadow = true; scene.add(rig.mesh);
@@ -14133,7 +14138,7 @@ const GangWar = (() => {
 const Capes = (() => {
   const S = { list: [], spawnT: 6, tags: [], talk: null, npc: false };
   const TEAMS = { lantern: { name: 'BRIGHTLINE', col: '#fff2b0', glyph: '✦' }, vanguard: { name: 'VANGUARD NINE', col: '#6ab8ff', glyph: '◆' }, undertow: { name: 'UNDERTOW', col: '#9dff8a', glyph: '≈' }, free: { name: 'FREE AGENT', col: '#bff8ff', glyph: '◇' }, rogue: { name: 'ROGUE', col: '#ff3b4f', glyph: '☠' } };
-  const CALL = { kinetic: ['ATLAS', 'FULCRUM', 'TORQUE', 'GRAVITAS'], speed: ['BLINK', 'SURGE', 'VELOCITY II', 'REDLINE'], shift: ['ORACLE', 'MINDSHADE', 'ECHO', 'HALO'], thread: ['WIRE', 'SPOOL', 'FILAMENT', 'KITE'], nano: ['SOVEREIGN MK-II', 'SWARM', 'GREYGOO', 'AEGIS'], archer: ['FLETCH', 'LONGSHOT', 'VANTAGE', 'STRING'] };
+  const CALL = { kinetic: ['ATLAS', 'FULCRUM', 'TORQUE', 'GRAVITAS'], speed: ['BLINK', 'SURGE', 'VELOCITY II', 'REDLINE'], shift: ['ORACLE', 'MINDSHADE', 'ECHO', 'HALO'], thread: ['WIRE', 'SPOOL', 'FILAMENT', 'KITE'], nano: ['SOVEREIGN MK-II', 'SWARM', 'GREYGOO', 'AEGIS'], archer: ['FLETCH', 'LONGSHOT', 'VANTAGE', 'STRING'], behemoth: ['JUGGERNAUT', 'RAMPART', 'BRUTUS', 'AVALANCHE'] };
   const LINES = {
     lantern: ['Brightline keeps this city lit. You\'re… freelance?', 'Mr. Vale says hi. He always says hi.', 'Our contracts pay better than gratitude, you know.'],
     vanguard: ['Vanguard Nine. We were heroes before it was a brand.', 'Nine of us. Well. Seven now.', 'Keep your nose clean and we\'ll get along.'],
@@ -14154,7 +14159,7 @@ const Capes = (() => {
   const isCape = u => u && u.cape && u.alive;
   function spot(minD, maxD) { for (let k = 0; k < 40; k++) { const a = frnd(0, TAU), r = frnd(minD, maxD); const x = Player.pos.x + Math.cos(a) * r, z = Player.pos.z + Math.sin(a) * r; if (x < 20 || x > CITY_W - 20 || z < 20 || z > CONFIG.city.quayZ - 20) continue; if (!Nav.free(x, z) || City.buildingAt(x, z)) continue; return V3(x, 0, z); } return null; }
   function spawn(opts = {}) {
-    const at = opts.at || spot(60, 150); if (!at) return null; const hid = opts.hero || fpick(['kinetic', 'speed', 'shift', 'thread', 'nano', 'archer', ...Object.keys(ARCH)]); const A = ARCH[hid]; const H = HEROES[A ? A.base : hid];
+    const at = opts.at || spot(60, 150); if (!at) return null; const hid = opts.hero || fpick(['kinetic', 'speed', 'shift', 'thread', 'nano', 'archer', 'behemoth', ...Object.keys(ARCH)]); const A = ARCH[hid]; const H = HEROES[A ? A.base : hid];
     const rogue = opts.rogue != null ? opts.rogue : Math.random() < 0.16; const team = rogue ? 'rogue' : (opts.team || fpick(['lantern', 'lantern', 'vanguard', 'undertow', 'free']));
     const u = Units.spawn('thug', at.x, 0.03, at.z, { force: true, pal: { torso: '#2a2f3a', legs: '#1a1d24', hood: H.color, arms: '#2a2f3a', hands: '#1a1d22', boots: '#0d0e10', eyes: rogue ? '#ff2a2a' : H.color, belt: '#111', skin: '#b98262' } }); if (!u) return null;
     const name = rogue ? 'ROGUE ' + (A ? A.names[0] : H.name) : fpick(A ? A.names : CALL[hid]);
@@ -14184,12 +14189,12 @@ const Capes = (() => {
     else if (h === 'archer') tracer(from, to, '#c77dff');
   }
   // when they fight you, every hero fights like themselves
-  const RANGE = { archer: 18, thread: 13, frost: 12, shift: 15, phantom: 9, nano: 8, titan: 6, kinetic: 11, medic: 10, blaze: 14, volt: 12, speed: 4 };
+  const RANGE = { behemoth: 6, archer: 18, thread: 13, frost: 12, shift: 15, phantom: 9, nano: 8, titan: 6, kinetic: 11, medic: 10, blaze: 14, volt: 12, speed: 4 };
   function vsPlayer(u) {
     const C = u.cape, h = C.hero, p = u.pos, eye = p.clone().add(V3(0, 1.5, 0)), me = Player.pos.clone().add(V3(0, 1.1, 0)), col = C.rogue ? '#ff3b4f' : ARCH[h] ? ARCH[h].tint : HEROES[h].color; const dmg = C.rogue ? 1.3 : 1;
     C.powT = C.rogue ? frnd(0.9, 1.5) : frnd(1.2, 2.0); u.action = 'swing'; u.actionT = 0;
     if (h === 'thread' || h === 'frost') { tracer(eye, me, h === 'frost' ? '#bff8ff' : '#e8ffff'); S.webT = 2.2; Player.hurt(8 * dmg, p, 'snare'); Toast.show('🕸 <b>' + C.name + '</b> WEBBED YOU — MASH SPACE', 'heat'); }
-    else if (h === 'nano' || h === 'titan') { if (Math.random() < 0.5) { for (let i = 0; i < 4; i++) Timers.after(i * 0.12, () => { if (!u.alive || u.ko) return; tracer(eye.clone().add(V3(frnd(-0.6, 0.6), frnd(0, 0.8), frnd(-0.6, 0.6))), me.clone().add(V3(frnd(-0.4, 0.4), frnd(-0.3, 0.3), frnd(-0.4, 0.4))), '#ffd36a'); Player.hurt(5 * dmg, p, 'nano'); }); Toast.show('⬡ <b>' + C.name + '</b> — NANO BLADE VOLLEY', 'heat'); } else { FX.ring(p.clone().add(V3(0, 1, 0)), 8, new THREE.Color(col), 70); if (Player.pos.distanceTo(p) < 9) { Player.hurt(14 * dmg, p, 'nano'); Player.knock && Player.knock(V3().subVectors(Player.pos, p).setY(0).normalize().multiplyScalar(14).add(V3(0, 6, 0))); } } }
+    else if (h === 'nano' || h === 'titan' || h === 'behemoth') { if (Math.random() < 0.5) { for (let i = 0; i < 4; i++) Timers.after(i * 0.12, () => { if (!u.alive || u.ko) return; tracer(eye.clone().add(V3(frnd(-0.6, 0.6), frnd(0, 0.8), frnd(-0.6, 0.6))), me.clone().add(V3(frnd(-0.4, 0.4), frnd(-0.3, 0.3), frnd(-0.4, 0.4))), '#ffd36a'); Player.hurt(5 * dmg, p, 'nano'); }); Toast.show('⬡ <b>' + C.name + '</b> — NANO BLADE VOLLEY', 'heat'); } else { FX.ring(p.clone().add(V3(0, 1, 0)), 8, new THREE.Color(col), 70); if (Player.pos.distanceTo(p) < 9) { Player.hurt(14 * dmg, p, 'nano'); Player.knock && Player.knock(V3().subVectors(Player.pos, p).setY(0).normalize().multiplyScalar(14).add(V3(0, 6, 0))); } } }
     else if (h === 'shift' || h === 'phantom') { tracer(eye, me, '#c8a8ff'); S.psiT = 1.8; Player.hurt(12 * dmg, p, 'psi'); Toast.show('🧠 <b>' + C.name + '</b> IS IN YOUR HEAD', 'heat'); }
     else if (h === 'kinetic' || h === 'medic') { tracer(eye, me, '#46f0ff'); Player.knock && Player.knock(V3(0, 13, 0)); FX.glow(me.clone(), 1.2, 0.4, 1.8, 2.4, 0.3); Timers.after(0.85, () => { if (!u.alive || u.ko) return; Player.knock && Player.knock(V3(0, -20, 0)); Player.hurt(16 * dmg, p, 'tk'); FX.ring(Player.pos.clone(), 3, new THREE.Color('#46f0ff'), 30); }); Toast.show('✋ <b>' + C.name + '</b> LIFTS YOU WITH HIS MIND', 'heat'); }
     else if (h === 'speed' || h === 'volt') { for (let i = 0; i < 3; i++) Timers.after(i * 0.25, () => { if (!u.alive || u.ko) return; const a = frnd(0, TAU); FX.sparks(Player.pos.clone().add(V3(Math.cos(a), 1, Math.sin(a))), 10, 0.6, new THREE.Color(col).multiplyScalar(1.8)); Player.hurt(6 * dmg, p, 'blitz'); }); }
@@ -14202,7 +14207,7 @@ const Capes = (() => {
     if (C.hero === 'archer') { const T = near(30).slice(0, 4); for (let i = 0; i < Math.max(3, T.length * 2); i++) Timers.after(i * 0.08, () => { const o = T[i % Math.max(1, T.length)]; if (!o || !u.alive || u.ko) return; tracer(p.clone().add(V3(0, 1.5, 0)), tpos(o).clone().add(V3(frnd(-0.3, 0.3), 1.1, frnd(-0.3, 0.3))), '#c77dff'); hitT(u, o, o === 'player' ? 6 : 14, V3(0, 2, 0)); }); }
     else if (C.hero === 'blaze') { const o = tgt || near(20)[0]; if (o) { tracer(p.clone().add(V3(0, 1.4, 0)), tpos(o).clone().add(V3(0, 1, 0)), '#ff8a3a'); FX.ring(tpos(o).clone().add(V3(0, 0.5, 0)), 4, col, 40); for (const x of near(24)) if (tpos(x).distanceTo(tpos(o)) < 4.5) hitT(u, x, x === 'player' ? 14 : 30, V3(0, 6, 0)); } }
     else if (C.hero === 'frost') { FX.ring(p.clone().add(V3(0, 0.5, 0)), 8, col, 60); for (const o of near(8)) { if (o === 'player') { Player.hurt(8, p, 'ice'); Player.vel.multiplyScalar(0.2); } else { o.stunT = Math.max(o.stunT, 3.5); S.npc = true; Units.hit(o, 14, null, 'snare', 3.5); S.npc = false; } } }
-    else if (C.hero === 'titan') { FX.ring(p.clone(), 10, col, 80); Shake.add(0.3); for (const o of near(10)) hitT(u, o, o === 'player' ? 18 : 36, V3().subVectors(tpos(o), p).setY(0).normalize().multiplyScalar(12).add(V3(0, 9, 0))); }
+    else if (C.hero === 'titan' || C.hero === 'behemoth') { FX.ring(p.clone(), 10, col, 80); Shake.add(0.3); for (const o of near(10)) hitT(u, o, o === 'player' ? 18 : 36, V3().subVectors(tpos(o), p).setY(0).normalize().multiplyScalar(12).add(V3(0, 9, 0))); }
     else if (C.hero === 'volt') { let from = p.clone().add(V3(0, 1.5, 0)); for (const o of near(18).slice(0, 4)) { const to = tpos(o).clone().add(V3(0, 1.2, 0)); tracer(from, to, '#9ff8ff'); hitT(u, o, o === 'player' ? 10 : 22, V3(0, 3, 0)); from = to; } }
     else if (C.hero === 'phantom') { const o = tgt || near(20)[0]; if (o) { const b = tpos(o).clone().add(V3(frnd(-1, 1), 0, frnd(-1, 1)).setLength(1.6)); if (Nav.free(b.x, b.z)) { const t = u.body.translation(); u.body.setTranslation({ x: b.x, y: t.y, z: b.z }, true); u.body.setNextKinematicTranslation({ x: b.x, y: t.y, z: b.z }); u.pos.set(b.x, u.pos.y, b.z); } hitT(u, o, o === 'player' ? 14 : 32, V3(0, 4, 0)); FX.glow(p.clone().add(V3(0, 1, 0)), 1, 0.8, 0.6, 2, 0.2); } }
     else if (C.hero === 'medic') { FX.ring(p.clone().add(V3(0, 0.5, 0)), 9, col, 60); for (const o of Units.list) if (o.cape && !o.cape.hostile && o.alive && !o.ko && o.pos.distanceTo(p) < 9) o.hp = Math.min(o.hp0, o.hp + 60); if (!C.hostile && Player.pos.distanceTo(p) < 9) { Player.hp = Math.min(Player.maxHp, Player.hp + 25); Toast.show('<b>' + C.name + '</b> PATCHES YOU UP · +25'); } const o = tgt || near(12)[0]; if (o) hitT(u, o, o === 'player' ? 8 : 16, V3(0, 3, 0)); }
@@ -14228,7 +14233,7 @@ const Capes = (() => {
     if (tgt === 'player') {
       const tp = Player.pos, d = Math.hypot(tp.x - u.pos.x, tp.z - u.pos.z); u.faceYaw = Math.atan2(tp.x - u.pos.x, tp.z - u.pos.z); const R = RANGE[C.hero] || 6;
       if (C.powT <= 0 && d < 32) { vsPlayer(u); Units.step(u, 0, 0, dt); return 0; }
-      const reach = ['thread', 'frost', 'shift', 'phantom', 'nano', 'titan', 'kinetic', 'medic', 'blaze', 'volt', 'archer'].includes(C.hero) ? (C.hero === 'archer' ? 30 : 20) : 2.2;
+      const reach = ['thread', 'frost', 'shift', 'phantom', 'nano', 'titan', 'kinetic', 'medic', 'blaze', 'volt', 'archer', 'behemoth'].includes(C.hero) ? (C.hero === 'archer' ? 30 : 20) : 2.2;
       if (d < reach && C.atkT <= 0) { C.atkT = C.rogue ? 0.6 : 0.85; attack(u, 'player'); }
       if (d > R + 3) return Units.moveTo(u, tp, speedOf(u), dt);
       if (d < R - 3 && R > 5) { const away = u.pos.clone().add(V3().subVectors(u.pos, tp).setY(0).setLength(6)); return Units.moveTo(u, away, speedOf(u) * 0.8, dt); }
@@ -14473,6 +14478,143 @@ const Archer = (() => {
   const keysHtml = () => '<b>WASD</b> run · <b>SHIFT</b> sprint · <b>SPACE ×2</b> double jump · <b>CTRL</b> roll<br><b>LMB</b> shoot (locks on) · <b>HOLD RMB</b> draw & snipe<br><b>1</b> explosive · <b>2</b> shock · <b>3</b> net · <b>4</b> cluster · <b>5</b> smoke<br><b>Q</b> arrow storm · <b>E</b> ricochet · <b>R</b> grapple · <b>U</b> hawk focus';
   function reset() { for (const A of S.arrows) scene.remove(A.m); S.arrows = []; for (const s of S.smokes) scene.remove(s.m); S.smokes = []; if (S.grapple) { scene.remove(S.grapple.line); S.grapple = null; } S.drawing = false; S.draw = 0; S.cd = {}; if (S.bow) S.bow.visible = false; S.zoom = 1; }
   return { S, updatePlayer, update, camera: camera_, slot, vitals, keysHtml, reset, shoot };
+})();
+
+// §BEHEMOTH -------------------------------------------------------------------------------------
+// BEHEMOTH — the unstoppable. Rage makes him bigger, faster and harder to hurt; he leaps across blocks,
+// climbs by punching handholds, grabs anything and throws it, and at full rage goes on a Rampage.
+HEROES.behemoth = { id: 'behemoth', name: 'BEHEMOTH', title: 'The Unstoppable', model: 'hero_behemoth.glb', color: '#7dff5a', blurb: 'The angrier he gets, the bigger he gets. Leaps whole blocks, climbs buildings with his fists, throws cars, claps shockwaves — and at full rage goes on a Rampage nothing can stop.' };
+HEROES.behemoth.onModel = m => { m.root.traverse(o => { if (o.isMesh && o.material) { o.material = o.material.clone(); if (o.material.emissive) o.material.emissive.setRGB(0.04, 0.12, 0.02); } }); };
+HERO_IDS.push('behemoth');
+TREES.behemoth = {
+  powers: [
+    { id: 'clap', name: 'THUNDER CLAP', key: 'Q', cost: 0, req: [], desc: 'A cone shockwave that flattens everything in front of you.' },
+    { id: 'slam', name: 'GROUND SLAM', key: 'E', cost: 0, req: [], desc: 'An earthquake ring all around you. Stronger from the air.' },
+    { id: 'boulder', name: 'BOULDER RIP', key: '1', cost: 0, req: [], desc: 'Tear a chunk out of the road and throw it.' },
+    { id: 'roar', name: 'ROAR', key: '2', cost: 0, req: [], desc: 'Gangsters panic and run; the weak ones give up.' },
+    { id: 'charge', name: 'SHOULDER CHARGE', key: '3', cost: 0, req: [], desc: 'Dash through a crowd and send everyone flying.' },
+    { id: 'burst', name: 'RAGE BURST', key: '4', cost: 0, req: [], desc: 'Spend rage to heal and harden your skin.' },
+    { id: 'rampage', name: 'RAMPAGE', key: 'U (full rage)', cost: 0, req: [], desc: 'Thirty seconds at double size. Every hit explodes; bullets bounce off.' },
+  ],
+  upgrades: [
+    { id: 'might', name: 'STRENGTH', base: 0, max: 5, desc: '+15% punch damage.' },
+    { id: 'hide', name: 'TOUGH HIDE', base: 0, max: 5, desc: 'Take less damage.' },
+    { id: 'fury', name: 'FURY', base: 0, max: 5, desc: 'Rage builds faster.' },
+    { id: 'health', name: 'HEALTH', base: 0, max: 5, desc: '+30 health.' },
+  ],
+};
+CHALLENGES_BY.behemoth = [{ id: 'bhLeap', name: 'Land a leap on five enemies', reward: 600 }, { id: 'bhCar', name: 'Throw a car', reward: 500 }, { id: 'bhRampage', name: 'Go on a Rampage', reward: 900 }, { id: 'bhRoar', name: 'Make five gangsters run with one roar', reward: 700 }];
+RECORD_DEFS_BY.behemoth = [['bestScore', 'Best score', v => fmt(v)], ['highestHeat', 'Highest heat', v => v || 0]];
+HERO_SLOTS.behemoth = [
+  { id: 'punch', key: 'LMB', name: 'SMASH', g: '✊' }, { id: 'grab', key: 'RMB', name: 'GRAB', g: '✋' }, { id: 'leap', key: 'HOLD SPACE', name: 'LEAP', g: '⤒' },
+  { id: 'boulder', key: '1', name: 'BOULDER', g: '⬣' }, { id: 'roar', key: '2', name: 'ROAR', g: '◉' }, { id: 'charge', key: '3', name: 'CHARGE', g: '⇒' }, { id: 'burst', key: '4', name: 'BURST', g: '✚' },
+  { id: 'clap', key: 'Q', name: 'CLAP', g: '≋' }, { id: 'slam', key: 'E', name: 'SLAM', g: '◎' }, { id: 'rampage', key: 'U', name: 'RAMPAGE', g: '☢' },
+];
+TUT_BY.behemoth = [
+  ['smash', 'SMASH', '<b>LMB</b> punches in a three-hit combo. <b>Hold LMB</b> and let go for a shockwave haymaker.'],
+  ['leap', 'LEAP', '<b>Hold SPACE</b> to crouch, let go to leap a whole block and crater the street.'],
+  ['rage', 'RAGE', 'Hitting and getting hit build <b>RAGE</b>. More rage: bigger and tougher. Full rage: <b>U</b> for a Rampage.'],
+];
+const Behemoth = (() => {
+  const S = { heading: 0, rage: 0, combo: 0, cd: {}, hold: 0, leapCh: 0, leaping: false, chargeT: 0, burstT: 0, rampT: 0, carry: null, rocks: [], calmT: 0, size: 1.3 };
+  const CD = { punch: 0.32, clap: 5, slam: 4, boulder: 3, roar: 10, charge: 2.5, burst: 12, grab: 0.5 };
+  const col = new THREE.Color('#7dff5a');
+  const might = () => (1 + Prog.level('might') * 0.15) * (1 + S.rage / 200) * (S.rampT > 0 ? 2 : 1);
+  const foes = r => Units.list.filter(u => u.alive && !u.ko && u.type !== 'civilian' && !u.ally && !u.thrall && (u.gang || u.villain || (u.cape ? (u.cape.hostile || u.cape.rogue) : true)) && u.pos.distanceTo(Player.pos) < r);
+  const fwd = () => V3(-Math.sin(Player.yaw), 0, -Math.cos(Player.yaw));
+  const rage = n => { S.rage = Math.min(100, S.rage + n * (1 + Prog.level('fury') * 0.2)); S.calmT = 4; };
+  function smash(u, dmg, kv, stun) { Units.hit(u, dmg * might(), kv, 'melee', stun || 1.2); if (u.gang && !u.angry) GangAI.anger(u); rage(4); if (S.rampT > 0 && Math.random() < 0.5) Explosions.blast(u.pos.clone().add(V3(0, 0.5, 0)), 3.5, 0.5, null); }
+  function shove(p, r, power, cone) { for (const o of objs) { if (!o.body || o.kind === 'unit' || o === S.carry) continue; const t = o.body.translation(); const d = V3(t.x - p.x, 0, t.z - p.z); const L = d.length(); if (L > r) continue; if (!isDyn(o)) { if (!o.grabbable || o.fixed || o.kind === 'heli' || o.kind === 'walker' || o.kind === 'walkerleg') continue; setDynamic(o); } if (cone && d.clone().normalize().dot(cone) < 0.4) continue; const k = power * (1 - L / r) * Math.min(4, (o.mass || 500) / 400); const v = d.normalize().multiplyScalar(k).add(V3(0, k * 0.45, 0)); o.body.applyImpulse({ x: v.x * (o.mass || 500) / 60, y: v.y * (o.mass || 500) / 60, z: v.z * (o.mass || 500) / 60 }, true); } }
+  // ---------- powers ----------
+  function clap() { const f = fwd(); FX.ring(Player.pos.clone().addScaledVector(f, 4).add(V3(0, 1.4, 0)), 10, col.clone().multiplyScalar(1.6), 80); Shake.add(0.5); Audio.thud(Player.pos, 1.3); S.act = { k: 'push', t: 0 };
+    for (const u of foes(16)) { const d = V3().subVectors(u.pos, Player.pos).setY(0); if (d.clone().normalize().dot(f) < 0.45) continue; smash(u, 40 * (1 - d.length() / 22), d.normalize().multiplyScalar(22).add(V3(0, 6, 0)), 2.5); } shove(Player.pos, 18, 30, f); }
+  function slam(air) { const R = air ? 13 : 10; FX.ring(Player.pos.clone().add(V3(0, 0.3, 0)), R, col.clone().multiplyScalar(1.8), 100); Shake.add(air ? 0.9 : 0.6); Audio.thud(Player.pos, 1.6); let n = 0;
+    for (const u of foes(R)) { const d = V3().subVectors(u.pos, Player.pos).setY(0); smash(u, (air ? 60 : 45) * (1 - d.length() / (R * 1.4)), d.normalize().multiplyScalar(14).add(V3(0, 12, 0)), 2.5); n++; } shove(Player.pos, R + 2, 26); if (air && n >= 5) Challenges.flag && Challenges.flag('bhLeap'); }
+  function boulder() { const m = new THREE.Mesh(new THREE.DodecahedronGeometry(0.9, 0), new THREE.MeshStandardMaterial({ color: 0x5a5650, roughness: 0.95, flatShading: true })); const from = Player.pos.clone().add(V3(0, 3.2 * S.size / 1.3, 0)); m.position.copy(from); scene.add(m); FX.sparks(Player.pos.clone(), 20, 0.8, new THREE.Color(0.8, 0.7, 0.6)); S.act = { k: 'push', t: 0 };
+    const to = CamRig.aimPoint.clone(); const dir = to.sub(from).normalize(); S.rocks.push({ m, pos: from, vel: dir.multiplyScalar(48).add(V3(0, 4, 0)), life: 3 }); }
+  function roar() { FX.ring(Player.pos.clone().add(V3(0, 1.6, 0)), 20, col.clone().multiplyScalar(1.4), 90); Shake.add(0.4); Audio.heatUp && Audio.heatUp(2); let n = 0;
+    for (const u of foes(22)) { if (!u.gang) continue; u.stunT = Math.max(u.stunT, 1.5); if ((u.rank || 0) <= 1 && Math.random() < 0.6) { u.surrendered = true; u.disarmed = true; u.angry = false; } else { u.state = 'flee'; u.fleePt = freeSpot(V3().subVectors(u.pos, Player.pos).setY(0).setLength(60).add(u.pos), 0, 8); } n++; }
+    Toast.show('<b>ROAR</b>' + (n ? ' · ' + n + ' RUN' : '')); if (n >= 5) Challenges.flag && Challenges.flag('bhRoar'); }
+  function grab() {
+    if (S.carry) { const o = S.carry; S.carry = null; const dir = V3().subVectors(CamRig.aimPoint, Player.pos.clone().add(V3(0, 2.5, 0))).normalize(); S.act = { k: 'swing', t: 0 };
+      if (o.kind === 'unit') { o.carried = false; Units.hit(o, 20 * might(), dir.multiplyScalar(30).add(V3(0, 6, 0)), 'thrown', 3); }
+      else { drop(o); o.body.setLinvel({ x: dir.x * 38, y: dir.y * 38 + 6, z: dir.z * 38 }, true); o.body.setAngvel({ x: frnd(-3, 3), y: frnd(-3, 3), z: frnd(-3, 3) }, true); o.thrownT = G.time; if (o.kind === 'car') Challenges.flag && Challenges.flag('bhCar'); }
+      Audio.whoosh && Audio.whoosh(); return; }
+    let best = null, bd = 4.5; for (const o of objs) { if (!o.alive || !o.body) continue; const t = o.body.translation(); const d = Math.hypot(t.x - Player.pos.x, t.z - Player.pos.z); if (d > bd) continue; if (o.kind === 'unit' && (o.type === 'civilian' || o.ally || o.cape || !Units.list.includes(o))) continue; if (o.kind !== 'unit' && (!o.grabbable || o.fixed || o.kind === 'heli' || o.kind === 'walker' || o.kind === 'walkerleg')) continue; bd = d; best = o; }
+    if (!best) { Toast.show('NOTHING TO GRAB'); return; } S.carry = best; if (best.kind === 'unit') { best.carried = true; Units.hit(best, 4, V3(0, 6, 0), 'melee', 3); if (best.gang && !best.angry) GangAI.anger(best); } else { if (best.fixed || best.kinematic) { if (best.onKnock) best.onKnock(best, 0, 0, 0); else setDynamic(best); } if (!isDyn(best)) setDynamic(best); best.heldBy = 'player'; best.collider.setCollisionGroups(GROUPS.held); best.body.setGravityScale(0, true); best.body.wakeUp(); } Toast.show('GRABBED — RMB TO THROW');
+  }
+  function drop(o) { o.heldBy = null; o.body.setGravityScale(1, true); Timers.after(0.25, () => { if (o.alive && o.collider && !o.heldBy) o.collider.setCollisionGroups(GROUPS.prop); }); }
+  function updateRocks(dt) { for (let i = S.rocks.length - 1; i >= 0; i--) { const R = S.rocks[i]; R.life -= dt; R.vel.y -= 14 * dt; const step = R.vel.clone().multiplyScalar(dt); const L = step.length(); const dir = step.clone().divideScalar(L || 1); let hitP = null;
+    R.age = (R.age || 0) + dt; const h = R.age < 0.08 ? null : castRay(R.pos.x, R.pos.y, R.pos.z, dir.x, dir.y, dir.z, L + 0.6, GROUPS.losStatic); if (h) hitP = R.pos.clone().addScaledVector(dir, h.toi); if (!hitP && R.pos.y < 0.6) hitP = R.pos.clone().setY(0.4);
+    if (!hitP) for (const u of foes(80)) if (u.pos.distanceTo(R.pos) < 2) { hitP = R.pos.clone(); break; }
+    R.pos.add(step); R.m.position.copy(R.pos); R.m.rotation.x += dt * 6; R.m.rotation.z += dt * 4;
+    if (hitP || R.life <= 0) { const p = hitP || R.pos; Explosions.blast(p, 4.5, 0.6, null); for (const u of foes(200)) if (u.pos.distanceTo(p) < 5) smash(u, 50, V3().subVectors(u.pos, p).setY(0).normalize().multiplyScalar(14).add(V3(0, 8, 0)), 2); scene.remove(R.m); S.rocks.splice(i, 1); } } }
+  // ---------- the body ----------
+  function updatePlayer(dt) {
+    const P = Player; const sens = CONFIG.camera.sens * settings.sens;
+    P.yaw -= Input.mouse.dx * sens; P.pitch = clamp(P.pitch - Input.mouse.dy * sens * (settings.invertY ? -1 : 1), -1.35, 1.1);
+    P.yaw -= Input.pad.rx * CONFIG.camera.padSens * dt * settings.sens; P.pitch = clamp(P.pitch - Input.pad.ry * CONFIG.camera.padSens * 0.7 * dt, -1.35, 1.1);
+    const [mx, my] = Input.move(); const camF = V3(-Math.sin(P.yaw), 0, -Math.cos(P.yaw)), camR = V3(Math.cos(P.yaw), 0, -Math.sin(P.yaw)); const wish = V3().addScaledVector(camF, my).addScaledVector(camR, mx);
+    P.iframes = (P.iframes || 0) - dt; S.chargeT -= dt; const charging = S.chargeT > 0; const sprint = Input.down('sprint');
+    const speed = charging ? 30 : (sprint ? 16 : 7.5) * (1 + S.rage / 400) * (S.rampT > 0 ? 1.25 : 1); const tgt = charging ? S.chargeDir.clone().multiplyScalar(speed) : wish.multiplyScalar(speed);
+    if (S.leapCh > 0) tgt.multiplyScalar(0.15);
+    if (S.leaping) { P.vel.x += tgt.x * 0.4 * dt; P.vel.z += tgt.z * 0.4 * dt; } else { const k = charging ? 30 : P.grounded ? 7 : 2; P.vel.x = damp(P.vel.x, tgt.x, k, dt); P.vel.z = damp(P.vel.z, tgt.z, k, dt); }
+    // running into people at a sprint or a charge bowls them over
+    if ((sprint && P.speed2 > 120) || charging) for (const u of foes(3)) if (!u._bowled || G.time - u._bowled > 0.8) { u._bowled = G.time; smash(u, charging ? 45 : 22, V3(P.vel.x, 0, P.vel.z).normalize().multiplyScalar(charging ? 20 : 12).add(V3(0, 7, 0)), 1.5); }
+    if ((sprint && P.speed2 > 120) || charging) shove(P.pos, 3.5, charging ? 24 : 14, V3(P.vel.x, 0, P.vel.z).normalize());
+    // leap: hold to crouch, let go to fly
+    if (P.grounded) {
+      if (S.leaping) { S.leaping = false; slam(true); }
+      P.vel.y = Math.max(P.vel.y, -1);
+      if (Input.down('jump')) { S.leapCh = Math.min(1, S.leapCh + dt * 1.2); }
+      else if (S.leapCh > 0) { const c = S.leapCh; S.leapCh = 0; if (c < 0.2) P.vel.y = 9; else { P.vel.y = 12 + 12 * c; const f = camF.clone(); P.vel.x = f.x * (12 + 20 * c); P.vel.z = f.z * (12 + 20 * c); S.leaping = true; FX.ring(P.pos.clone(), 3, col.clone(), 40); Audio.thud(P.pos, 0.8); } P.grounded = false; }
+    } else { S.leapCh = 0; }
+    // climbing: push into a wall and punch handholds up it
+    if (!P.grounded && Input.down('jump') || (wish.lengthSq() > 0.1 && !P.grounded)) { const d = wish.lengthSq() > 0.1 ? wish.clone().normalize() : camF; const h = castRay(P.pos.x, P.pos.y + 1.2, P.pos.z, d.x, 0, d.z, 1.4, GROUPS.losStatic); if (h && Input.down('jump')) { P.vel.y = 7; S.climbT = (S.climbT || 0) + dt; if (S.climbT > 0.3) { S.climbT = 0; FX.sparks(P.pos.clone().add(V3(d.x, 2, d.z)), 6, 0.4, new THREE.Color(0.8, 0.7, 0.6)); Audio.thud(P.pos, 0.3); } } }
+    if (!S.leaping) P.vel.y += -26 * dt; else P.vel.y += -20 * dt;
+    const want = { x: P.vel.x * dt, y: P.vel.y * dt, z: P.vel.z * dt };
+    P.ctl.computeColliderMovement(P.collider, want, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.player);
+    const mv = P.ctl.computedMovement(); const t = P.body.translation(); const nx = t.x + mv.x, ny = t.y + mv.y, nz = t.z + mv.z;
+    P.body.setNextKinematicTranslation({ x: nx, y: ny, z: nz }); P.pos.set(nx, ny - 0.9, nz);
+    P.grounded = P.ctl.computedGrounded(); if (P.grounded && P.vel.y < 0) P.vel.y = 0;
+    P.speed2 = P.vel.x * P.vel.x + P.vel.z * P.vel.z; P.inCover = City.isCovered(P.pos); if (P.pos.y < -40) P.spawn(MIDX, 2, 40);
+    const act = S.act && S.act.t < 0.4; const aimYaw = P.yaw + Math.PI, moveYaw = Math.atan2(P.vel.x, P.vel.z);
+    S.heading += angDiff(S.heading, act || S.carry ? aimYaw : P.speed2 > 0.1 ? moveYaw : S.heading) * Math.min(1, dt * 10);
+    const rig = P.rig; if (!rig) return; if (S.act) S.act.t += dt;
+    S.size = damp(S.size, (1.25 + S.rage / 100 * 0.25) * (S.rampT > 0 ? 1.6 : 1), 3, dt); rig.mesh.scale.setScalar(S.size); CamRig.dMul = 0.9 + S.size * 0.35;
+    rig.mesh.position.copy(P.pos); rig.mesh.rotation.set(0, S.heading, 0);
+    poseRig(rig, { t: G.time, speed: P.grounded ? Math.sqrt(P.speed2) * 0.75 : 0, air: !P.grounded, action: act ? S.act.k : S.carry ? 'shield' : null, at: S.act ? S.act.t : 0, aimPitch: P.pitch * 0.5 }, dt);
+    if (S.leapCh > 0) { rig.bones.hips.position.y -= 0.35 * S.leapCh; rig.bones.thL.rotation.x = -0.9 * S.leapCh; rig.bones.thR.rotation.x = -0.9 * S.leapCh; rig.bones.shL.rotation.x = 1.4 * S.leapCh; rig.bones.shR.rotation.x = 1.4 * S.leapCh; }
+    if (S.carry) { rig.bones.uaL.rotation.set(-2.8, 0, 0.3); rig.bones.uaR.rotation.set(-2.8, 0, -0.3); const top = P.pos.clone().add(V3(0, 2.6 * S.size, 0)); if (!S.carry.alive && S.carry.kind === 'unit') S.carry = null; else if (S.carry.body) { const ty = top.y + (S.carry.kind === 'car' ? 0.8 : 0.4); if (S.carry.kind === 'unit') S.carry.body.setTranslation({ x: top.x, y: ty, z: top.z }, true); else { const t = S.carry.body.translation(); S.carry.body.setLinvel({ x: (top.x - t.x) * 14 + P.vel.x, y: (ty - t.y) * 14, z: (top.z - t.z) * 14 + P.vel.z }, true); S.carry.body.setAngvel({ x: 0, y: 0, z: 0 }, true); } if (S.carry.kind === 'unit') { S.carry.pos.copy(top); S.carry.stunT = Math.max(S.carry.stunT || 0, 0.5); } } }
+  }
+  // ---------- the fists ----------
+  function update(rdt, dt) {
+    if (G.mode !== 'play') return; for (const k in S.cd) S.cd[k] -= rdt; const P = Player;
+    S.calmT -= rdt; if (S.calmT <= 0 && S.rampT <= 0) S.rage = Math.max(0, S.rage - 3 * rdt); S.burstT -= rdt; P.mind = S.rage; P.maxMind = 100;
+    if (S.rampT > 0) { S.rampT -= rdt; S.rage = Math.max(0, S.rampT / 30 * 100); if (S.rampT <= 0) Toast.show('THE RAMPAGE ENDS'); if (Math.random() < 0.4) FX.sparks(P.pos.clone().add(V3(frnd(-1, 1), frnd(0.5, 3), frnd(-1, 1))), 3, 0.4, col.clone().multiplyScalar(1.6)); }
+    if (G.time - (P.hurtT || -99) > 3) P.hp = Math.min(P.maxHp, P.hp + 3 * rdt);
+    // punches: tap for the combo, hold for a haymaker
+    if (Input.down('grab')) S.hold += rdt;
+    if (Input.up('grab')) { if (S.hold > 0.45) { const f = fwd(); S.act = { k: 'swing', t: 0 }; FX.ring(P.pos.clone().addScaledVector(f, 3).add(V3(0, 1.4, 0)), 6, col.clone().multiplyScalar(1.6), 50); Shake.add(0.35); for (const u of foes(9)) { const d = V3().subVectors(u.pos, P.pos).setY(0); if (d.clone().normalize().dot(f) > 0.5) smash(u, 60, d.normalize().multiplyScalar(22).add(V3(0, 7, 0)), 2.5); } shove(P.pos, 9, 30, f); }
+      else if ((S.cd.punch || 0) <= 0) { S.cd.punch = CD.punch; S.combo = (S.combo + 1) % 3; S.act = { k: S.combo === 2 ? 'push' : 'swing', t: 0 }; const f = fwd(); let hit = false;
+        for (const u of foes(3.6)) { const d = V3().subVectors(u.pos, P.pos).setY(0); if (d.clone().normalize().dot(f) < 0.2) continue; hit = true; smash(u, S.combo === 2 ? 45 : 28, f.clone().multiplyScalar(S.combo === 2 ? 14 : 6).add(V3(0, S.combo === 2 ? 12 : 3, 0)), S.combo === 2 ? 2 : 1); }
+        shove(P.pos.clone().addScaledVector(f, 1.5), 3, S.combo === 2 ? 18 : 10, f); Audio.punch(hit ? 1.4 : 0.5); if (hit) Shake.add(0.12); }
+      S.hold = 0; }
+    if (Input.tap('throw') && (S.cd.grab || 0) <= 0) { S.cd.grab = CD.grab; grab(); }
+    const go = (k, fn, key) => { if (!Input.pressedKey(key)) return; if ((S.cd[k] || 0) > 0) { Toast.show(k.toUpperCase() + ' · ' + Math.ceil(S.cd[k]) + ' s', 'heat'); return; } S.cd[k] = CD[k]; fn(); };
+    go('clap', clap, 'KeyQ'); go('slam', () => slam(!P.grounded), 'KeyE'); go('boulder', boulder, 'Digit1'); go('roar', roar, 'Digit2');
+    go('charge', () => { S.chargeT = 0.5; S.chargeDir = fwd(); P.iframes = 0.5; Audio.whoosh && Audio.whoosh(); }, 'Digit3');
+    if (Input.pressedKey('Digit4')) { if ((S.cd.burst || 0) > 0) Toast.show('BURST · ' + Math.ceil(S.cd.burst) + ' s', 'heat'); else if (S.rage < 30) Toast.show('NEEDS 30 RAGE', 'heat'); else { S.cd.burst = CD.burst; S.rage -= 30; P.hp = Math.min(P.maxHp, P.hp + P.maxHp * 0.4); S.burstT = 6; FX.ring(P.pos.clone().add(V3(0, 1, 0)), 3, col.clone().multiplyScalar(2), 40); Toast.show('<b>RAGE BURST</b> · HEALED · HIDE HARDENED'); } }
+    if (Input.pressedKey('KeyU')) { if (S.rampT > 0) return; if (S.rage < 99) Toast.show('RAMPAGE NEEDS FULL RAGE · ' + Math.round(S.rage) + '%', 'heat'); else { S.rampT = 30; Hud.banner('RAMPAGE', 'NOTHING CAN STOP YOU'); Shake.add(0.8); Challenges.flag && Challenges.flag('bhRampage'); FX.ring(P.pos.clone(), 12, col.clone().multiplyScalar(2), 90); } }
+    updateRocks(rdt);
+  }
+  function armour() { const base = 0.65 * (1 - Prog.level('hide') * 0.06) * (1 - S.rage / 300); return S.rampT > 0 ? 0.15 : S.burstT > 0 ? 0.3 : base; }
+  function onHurt(d) { rage(d * 0.8); Player.hurtT = G.time; }
+  function slot(s) { if (s.id === 'punch') return { locked: false, active: S.hold > 0.45, cd: 0 }; if (s.id === 'grab') return { locked: false, active: !!S.carry, cd: 0 }; if (s.id === 'leap') return { locked: false, active: S.leapCh > 0 || S.leaping, cd: 0 }; if (s.id === 'rampage') return { locked: false, active: S.rampT > 0, cd: 1 - S.rage / 100 }; const cd = S.cd[s.id] || 0; return { locked: false, active: false, cd: clamp(cd / (CD[s.id] || 1), 0, 1) }; }
+  function vitals() { $('lbl-mind').textContent = 'RAGE'; $('lbl-ovl').textContent = S.rampT > 0 ? 'RAMPAGE' : 'SIZE'; $('ovlbar').style.width = (S.rampT > 0 ? S.rampT / 30 * 100 : (S.size - 1.2) / 0.9 * 100) + '%'; $('ovlv').textContent = S.rampT > 0 ? Math.ceil(S.rampT) + ' s' : '×' + S.size.toFixed(2); $('hoperow').classList.add('hidden'); }
+  const keysHtml = () => '<b>WASD</b> stomp · <b>SHIFT</b> charge through · <b>HOLD SPACE</b> leap · <b>SPACE at a wall</b> climb<br><b>LMB</b> smash combo · <b>HOLD LMB</b> haymaker · <b>RMB</b> grab / throw<br><b>1</b> boulder · <b>2</b> roar · <b>3</b> shoulder charge · <b>4</b> rage burst<br><b>Q</b> thunder clap · <b>E</b> ground slam · <b>U</b> rampage (full rage)';
+  function reset() { for (const R of S.rocks) scene.remove(R.m); S.rocks = []; if (S.carry && S.carry.body && S.carry.kind !== 'unit') drop(S.carry); S.carry = null; S.rage = 0; S.rampT = 0; S.cd = {}; S.size = 1.3; if (Player.rig) Player.rig.mesh.scale.setScalar(1); CamRig.dMul = 1; }
+  return { S, updatePlayer, update, armour, onHurt, slot, vitals, keysHtml, reset, boulder, grab };
 })();
 
 // §TURF -----------------------------------------------------------------------------------------
@@ -15371,7 +15513,7 @@ async function boot() {
   G.mode = 'title';
   $('loading').style.display = 'none';
   Menus.showTitle();
-  window.KINETIC = { G, Player, Heat, Units, Vehicles, Air, Walker, Prog, Records, TK, Catch, Shield, Vortex, Overload, Game, City, Props, Tut, Peds, Projectiles, Speed, Hero, Mobile, Design, DayNight, Defence, Hospital, Interiors, Phone, Thread, Threads, Snare, Ninja, Courses, CitySim, Incidents, Counters, Lieutenants, Leaders, Rivals, Reputation, Career, Crimes, Contracts, Job, Apt, Phone, Beacons, GangAI, spawnGang, spawnAlly, FACTIONS, Rescue, Pacer, Hazards, Shift, Heists, Critters, Guards, CloseCall, Debug, Score, Challenges, Cosmetics, Dampen, liftCap, CONFIG, world: () => world, camera, scene, IntKit, Net, Activities, WorldPlus, Emote, Cortex, Sovereign, CamRig, Acro, Chair, Villains, Forge, Coop, Freerun, SuitHUD, GPS, Explosions, Contracts, Job, Turf, Arms, CityMap, Phone, Archer, Helmet, Missions, Career, Shared, Net, Music, Audio, Capes, Cortex: typeof Cortex !== "undefined" ? Cortex : null, RoomExtras, Bot, ChairOps, Ops, GangWar, HEROES, Input, Menus, Photo, Replay };
+  window.KINETIC = { G, Player, Heat, Units, Vehicles, Air, Walker, Prog, Records, TK, Catch, Shield, Vortex, Overload, Game, City, Props, Tut, Peds, Projectiles, Speed, Hero, Mobile, Design, DayNight, Defence, Hospital, Interiors, Phone, Thread, Threads, Snare, Ninja, Courses, CitySim, Incidents, Counters, Lieutenants, Leaders, Rivals, Reputation, Career, Crimes, Contracts, Job, Apt, Phone, Beacons, GangAI, spawnGang, spawnAlly, FACTIONS, Rescue, Pacer, Hazards, Shift, Heists, Critters, Guards, CloseCall, Debug, Score, Challenges, Cosmetics, Dampen, liftCap, CONFIG, world: () => world, camera, scene, IntKit, Net, Activities, WorldPlus, Emote, Cortex, Sovereign, CamRig, Acro, Chair, Villains, Forge, Coop, Freerun, SuitHUD, GPS, Explosions, Contracts, Job, Turf, Arms, CityMap, Phone, Archer, Behemoth, Helmet, Missions, Career, Shared, Net, Music, Audio, Capes, Cortex: typeof Cortex !== "undefined" ? Cortex : null, RoomExtras, Bot, ChairOps, Ops, GangWar, HEROES, Input, Menus, Photo, Replay };
   if (BENCH) Game.start({});
   requestAnimationFrame(t => { lastNow = t; frame(t); });
 }
