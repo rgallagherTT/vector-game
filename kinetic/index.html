@@ -4776,6 +4776,7 @@ const Heat = {
   reset() { this.points = 0; this.level = 0; this.status = 'clear'; this.lastSeenT = -99; this.timeAt = [0, 0, 0, 0, 0, 0]; this.levelT = 0; this.maxLevel = 0; this.director = { t: 0, cd: {}, roadblockT: 20 }; this.h5Total = 0; this.wardenTimer = 0; },
   chaos(p, pos, quiet) { if (G.career) return; this.add(p, pos, quiet); },
   add(p, pos, quiet) {
+    if (typeof Turf !== 'undefined' && p > 0 && Turf.heat(p)) return;
     return;
     const d = districtAt(Player.pos.x, Player.pos.z);
     this.points += p * d.heatMul * (G.modifier === 'hot' ? 1.5 : 1) * (G.hero === 'speed' ? Speed.heatMul() : 1);
@@ -8260,6 +8261,7 @@ function spawnGang(g, role, p, o = {}) {
   if (G.career && (Career.state.adapt && Career.state.adapt[g] || 0) >= 1 && role !== 'boss' && Math.random() < 0.28) { u.cutter = true; const k = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.05, 0.3), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 1.2, 0.3), toneMapped: false })); k.position.set(0, -0.34, 0.12); u.rig.bones.laL.add(k); }
   if (type === 'gunner') { const m = new THREE.Mesh(RIFLE_GEO, PROP_MAT); m.position.set(0, -0.32, 0.05); m.scale.setScalar(0.6); u.rig.bones.laR.add(m); }
   if (role === 'boss') { u.boss = true; u.name = o.name || fpick(F.bosses); u.rig.mesh.scale.setScalar(1.14); u.rig.scale = 1.14; u.hp *= 1.3; u.hp0 = u.hp; }
+  if (typeof Arms !== 'undefined' && !o.noArms) Arms.equip(u);
   return u;
 }
 function spawnAlly(team, near, life = 110) {
@@ -8298,6 +8300,7 @@ const GangAI = (() => {
     let tg = u.tgt; if (tg && tg !== 'player' && (!tg.alive || tg.ko)) tg = u.tgt = null;
     if (!tg) {
       // no fight: allies jog beside you, thugs hold their corner, menace their victim or lean on a shop
+      if (u.ally && u.patrol) { u.idleT = (u.idleT || 0) - dt; if (!u.walkTo || u.idleT <= 0 || u.pos.distanceTo(u.walkTo) < 2) { u.idleT = frnd(6, 14); u.walkTo = freeSpot(V3(u.post.x + frnd(-30, 30), 0, u.post.z + frnd(-30, 30)), 0, 8); } return Units.moveTo(u, u.walkTo, 2.2, dt); }
       if (u.ally) { const side = V3(Math.cos(Player.yaw), 0, -Math.sin(Player.yaw)).multiplyScalar(2.5); const g = tp.set(pp.x + side.x, 0, pp.z + side.z); const d = u.pos.distanceTo(g); if (d > 3) return Units.moveTo(u, g, d > 10 ? u.def.speed * 1.3 : u.def.speed * 0.8, dt); u.faceYaw = Player.yaw; return 0; }
       if (u.victim && u.victim.alive) { const v = u.victim.pos; const d = u.pos.distanceTo(v); u.faceYaw = Math.atan2(v.x - u.pos.x, v.z - u.pos.z); if (d > 1.6) return Units.moveTo(u, v, 2.5, dt); if (u.meleeT <= 0) { u.meleeT = frnd(1.2, 2.4); u.action = 'swing'; u.actionT = 0; } else if (u.actionT < 0.5) u.action = 'swing'; return 0; }
       if (u.siege) { const S = u.siege; const d = Math.hypot(S.pos.x - u.pos.x, S.pos.z - u.pos.z); u.faceYaw = Math.atan2(S.pos.x - u.pos.x, S.pos.z - u.pos.z); if (d > 2.6) return Units.moveTo(u, S.pos, u.def.speed, dt); S.hp -= dt * 2.2; if (u.meleeT <= 0) { u.meleeT = 1.1; u.action = 'swing'; u.actionT = 0; FX.sparks(S.pos.clone().setY(1.2), 4, 0.4); } else if (u.actionT < 0.5) u.action = 'swing'; return 0; }
@@ -8311,16 +8314,17 @@ const GangAI = (() => {
     if (d < melee) {
       u.faceYaw = toYaw; u.action = u.actionT < 0.5 ? 'swing' : null;
       if (u.meleeT <= 0) {
-        u.meleeT = u.ally ? 0.7 : u.type === 'brute' ? 1.4 : 1.0; u.action = 'swing'; u.actionT = 0;
+        const MW0 = typeof Arms !== 'undefined' && Arms.melee(u); u.meleeT = MW0 ? frnd(MW0.rate[0], MW0.rate[1]) : u.ally ? 0.7 : u.type === 'brute' ? 1.4 : 1.0; u.action = 'swing'; u.actionT = 0;
         Timers.after(0.18, () => {
           if (!u.alive || u.ko || isDyn(u)) return; const f = V3(Math.sin(u.yaw), 0, Math.cos(u.yaw));
-          if (tg === 'player') { if (Player.pos.distanceTo(u.pos) < melee + 0.6) { Player.hurt(u.type === 'brute' ? 16 : 8, u.pos, 'gang'); Player.knock(f.clone().multiplyScalar(u.type === 'brute' ? 12 : 5).add(V3(0, 2, 0))); Audio.baton(u.pos); } }
-          else if (tg.alive && !tg.ko && tg.pos.distanceTo(u.pos) < melee + 0.8) { Units.hit(tg, u.ally ? 34 : u.type === 'brute' ? 22 : 11, f.multiplyScalar(u.ally ? 9 : 5).add(V3(0, 3, 0)), 'melee', 1.2); Audio.punch(1); }
+          const MW = typeof Arms !== 'undefined' && Arms.melee(u); if (tg === 'player') { if (Player.pos.distanceTo(u.pos) < melee + 0.6) { Player.hurt((MW ? MW.dmg : u.type === 'brute' ? 16 : 8) * (u.dmgRank || 1), u.pos, 'gang'); Player.knock(f.clone().multiplyScalar(MW ? MW.knock : u.type === 'brute' ? 12 : 5).add(V3(0, 2, 0))); Audio.baton(u.pos); } }
+          else if (tg.alive && !tg.ko && tg.pos.distanceTo(u.pos) < melee + 0.8) { Units.hit(tg, (MW ? MW.ud * 1.5 : u.ally ? 34 : u.type === 'brute' ? 22 : 11) * (u.dmgRank || 1), f.multiplyScalar(u.ally ? 9 : 5).add(V3(0, 3, 0)), 'melee', 1.2); Audio.punch(1); }
         });
       }
       return 0;
     }
     // ranged: gunners shoot, allies throw power bolts
+    if (u.wpn && typeof Arms !== 'undefined' && !Arms.melee(u) && !u.rivalRunner) { const w = Arms.W[u.wpn]; if (d < 40) u.faceYaw = toYaw; if (u.fireT <= 0) Arms.fire(u, tg, tpos, d); if (d < w.range * 0.7) { if (!u.action) u.action = 'rifle'; return 0; } return Units.moveTo(u, tpos, u.def.speed * (u.speedMul || 1), dt); }
     const ranged = u.type === 'gunner' || u.ally || u.rivalRunner;
     if (ranged && d < (u.ally ? 22 : 28) && u.fireT <= 0) {
       eye.set(u.pos.x, u.pos.y + 1.5, u.pos.z); const tgt = tp.set(tpos.x, tpos.y + 1.1, tpos.z);
@@ -11028,6 +11032,10 @@ const Interiors = (() => {
   };
   // ---- lobbies (every building's ground floor) and the big mix of rooms on the floors above
   Object.assign(ROOMS, {
+    hq(T) { const C = room(Object.assign({ wall: 0x1c2028, trim: 0x101216, lightCol: 0xe8f2ff, lightI: 42, h: 6 }, T), { check: true, a: '#1c2028', b: '#13151b', rough: 0.3 });
+      C.box(0, 0.6, -C.D / 2 + 3, 8, 1.2, 1.4, 0x1a1c22); C.box(0, 1.23, -C.D / 2 + 3, 8.2, 0.05, 1.5, new THREE.Color(T.sign).getHex(), false, 1.2); C.poster(0, 4.2, -C.D / 2 + 0.04, 0, 9, 1.7, [T.name, FACTIONS[at.faction].name], '#07090e', T.sign);
+      for (const sx of [-1, 1]) { C.box(sx * (C.W / 2 - 1.2), 1.2, -C.D / 2 + 5, 0.8, 2.4, 3, 0x2a2e36); C.box(sx * (C.W / 2 - 1.2), 3.4, 2, 0.1, 1.6, 5, new THREE.Color(T.sign).getHex(), false, 0.6); }
+      Turf.hqRoom(C, at, { npc: C.npc, poster: C.poster, Mini }); },
     lobby(T) { const C = room(Object.assign({ wall: 0xd8d2c4, trim: 0x2a2620, lightCol: 0xfff2dc, lightI: 40, h: 6.5 }, T), { check: true, a: '#ece6da', b: '#cfc6b4', rough: 0.08 });
       const base = at.base || at; const bf = bizFloor(base); const biz = bf ? base.T.name : null;
       C.box(0, 0.6, -C.D / 2 + 4, 7, 1.2, 1.2, 0x2a2620, true, 0, 0.2, 0.5); C.box(0, 1.23, -C.D / 2 + 4, 7.2, 0.06, 1.4, 0xd8c08a, false, 0, 0.2, 0.8); C.box(0, 0.6, -C.D / 2 + 4.62, 7, 0.9, 0.02, new THREE.Color(T.sign || '#9aa4ff').getHex(), false, 0.9);
@@ -11132,7 +11140,7 @@ const Interiors = (() => {
   };
   const OFF_POOL = ['server', 'trading', 'library', 'gallery', 'cinema', 'spa', 'construction', 'lab', 'gym', 'cafe', 'cafe', 'diner', 'bar', 'noodle', 'arcade', 'karaoke', 'clinic', 'recording', 'dojo', 'casino', 'greenhouse', 'artstudio', 'bank'];
   const RES_POOL = ['cafe', 'cafe', 'laundry', 'gym', 'library', 'artstudio', 'dojo', 'greenhouse', 'spa', 'cinema', 'recording', 'noodle', 'bar', 'karaoke', 'tattoo', 'arcade', 'construction', 'pharmacy', 'diner', 'casino', 'shop', 'tailor', 'clinic'];
-  const GROUND_T = new Set(['warehouse', 'hospital']); const bizFloor = base => GROUND_T.has(base.t) || !base.b ? 0 : Math.min(floorsOf(base.b), 1 + strHash(base.id) % 3);
+  const GROUND_T = new Set(['warehouse', 'hospital', 'hq']); const bizFloor = base => GROUND_T.has(base.t) || !base.b ? 0 : Math.min(floorsOf(base.b), 1 + strHash(base.id) % 3);
   function floorKind(base, k) { const N = floorsOf(base.b); if (k === N && N >= 8) return 'penthouse'; const h = strHash(base.id + ':' + k); const res = floorType(base) === 'flatunit'; if (h % 10 < 4) return res ? 'flatunit' : 'officefloor'; const pool = res ? RES_POOL : OFF_POOL; return pool[(h >>> 5) % pool.length]; }
   function lobbyDoor(base) { return { t: 'lobby', T: Object.assign({}, NEW_T.lobby, { name: base.T.name, sign: base.T.sign || '#ffd36a' }), b: base.b, pos: base.pos, n: base.n, id: base.id + 'L', floor: 0, lobby: true, base }; }
   const floorName = (base, k) => { if (bizFloor(base) && k === bizFloor(base)) return base.T.name; const t = floorKind(base, k); return t === 'officefloor' ? 'OFFICES' : t === 'flatunit' ? 'APARTMENTS' : (NEW_T[t] || SHOP_T[t]).name; };
@@ -11187,7 +11195,7 @@ const Interiors = (() => {
     for (const sp of cell.spots) { if (sp.k === 'leave' && d.window) sp.label = 'T — JUMP OUT THE WINDOW (' + Math.round(d.pos.y) + ' m)'; if (sp.k === 'lift' || sp.k === 'lift2') { sp.label = 'T — ELEVATOR · PICK A FLOOR'; sp.fn = () => pickFloor(at); } }
     if (d.b && floorsOf(d.b) > 1 && !cell.spots.some(sp => sp.k === 'lift')) cell.spots.push({ k: 'lift', p: V3(cell.X - cell.W / 2 + 1.4, 0, cell.Z - cell.D / 2 + 1.4), label: 'T — ELEVATOR · PICK A FLOOR', fn: () => pickFloor(at) });
     // like the city outside, some doors open on trouble already happening
-    if (G.career && d.t !== 'warehouse' && d.t !== 'hospital' && Math.random() < 0.18) robbery(d);
+    if (G.career && d.t !== 'warehouse' && d.t !== 'hospital' && d.t !== 'hq' && Math.random() < 0.18) robbery(d);
   }
   function robbery(d) {
     const C = cell; const own = CitySim.ownerAt(d.pos); const f = own && GANG_IDS.includes(own) ? own : fpick(GANG_IDS); const n = 3 + Math.floor(Math.random() * 3);
@@ -11278,7 +11286,7 @@ const Phone = (() => {
       body += '<div class="psec">YOUR NAME ON THE STREET</div>';
       for (const d of DISTRICTS) { const v = Math.round((st.drep || {})[d.zone] || 0); body += `<div class="prow"><div><b>${d.name}</b><span class="pdim"> · ${d.city}</span><div class="pdim">${Reputation.label(v)}</div></div>${bar(v, v >= 0 ? '#6dffb0' : '#ff3b4f')}<span class="pv">${v}</span></div>`; }
     } else if (tab === 'city') {
-      body += `<canvas id="phmap" width="900" height="560"></canvas>${WorldPlus.html()}<div class="pdim">Click the map to set a waypoint. 📡 signal tower · 📷 landmark · ⚔ proving ground · ⚠ crime · ✚ incident · ◆ job · ⌂ home · ● shops & buildings you can enter · ■ jammer · red outline: block under threat</div><div class="pdim">${st.blocks ? HOLDERS.map(f => `<b style="color:${FACTIONS[f].color}">■</b> ${FACTIONS[f].short} ${st.blocks.filter(x => x === f).length}`).join(' · ') : ''}</div>`;
+      body += CityMap.html() + `<canvas id="phmap" width="900" height="560" style="touch-action:none;cursor:crosshair;width:100%"></canvas>${WorldPlus.html()}<div class="pdim">Click the map to set a waypoint. 📡 signal tower · 📷 landmark · ⚔ proving ground · ⚠ crime · ✚ incident · ◆ job · ⌂ home · ● shops & buildings you can enter · ■ jammer · red outline: block under threat</div><div class="pdim">${st.blocks ? HOLDERS.map(f => `<b style="color:${FACTIONS[f].color}">■</b> ${FACTIONS[f].short} ${st.blocks.filter(x => x === f).length}`).join(' · ') : ''}</div>`;
     } else if (tab === 'property') {
       for (const D of APTS) { const own = st.owned.includes(D.id); body += card(`<div class="pm">${D.kind === 'hideout' ? 'HIDEOUT' : 'APARTMENT'} · ${DISTRICTS.find(d => d.key === D.district).name}</div><h5>${D.name} <span class="pv">${own ? (st.home === D.id ? 'HOME' : 'OWNED') : fmtCash(D.price)}</span></h5><p>${D.perk}</p><div class="pact"><button data-buy="${D.id}">${own ? (st.home === D.id ? 'YOUR HOME' : 'SET AS HOME') : 'BUY'}</button></div>`, own ? '#6dffb0' : null); }
       const hide = APTS.some(a => a.kind === 'hideout' && st.owned.includes(a.id)); st.gear = st.gear || {};
@@ -11326,7 +11334,7 @@ const Phone = (() => {
       else if (a === 'quit') { close(); Game.quitCareer(); }
       else if (a === 'morning') { if (!Apt.inside) { Toast.show('GO HOME TO SLEEP', 'heat'); return; } DayNight.set(7.5); Career.newDay(); close(); }
     });
-    if (tab === 'city') { drawMap(); const cv = $('phmap'); cv.onclick = e => { const r = cv.getBoundingClientRect(); const M = mapXf(cv); const x = (e.clientX - r.left) / r.width * cv.width, y = (e.clientY - r.top) / r.height * cv.height; setWaypoint(V3(x / M.sx - 30, 0, y / M.sz - 20), 'WAYPOINT'); drawMap(); }; }
+    if (tab === 'city') { CityMap.attach($('phmap')); CityMap.bind(el); }
   }
   function setWaypoint(p, label) { if (waypoint) Beacons.remove(waypoint); if (Career.job && Career.job.beacon) Career.job.beacon.main = false; waypoint = Beacons.add(p, '#ffffff', label, { main: true, icon: '▼', h: 80, r: 0.8 }); Toast.show('WAYPOINT SET — ' + label); }
   function mapXf(cv) { return { sx: cv.width / (CITY_W + 60), sz: cv.height / (CONFIG.city.quayZ + 40) }; }
@@ -11353,7 +11361,7 @@ const Phone = (() => {
   }
   function close() { if (!isOpen) return; isOpen = false; $('phone').classList.add('hidden'); if (G.mode === 'phone') G.mode = 'play'; try { renderer.domElement.requestPointerLock(); } catch { } }
   function update() {
-    if (!isOpen) return;
+    if (!isOpen) return; if (tab === 'city' && typeof CityMap !== 'undefined') CityMap.draw();
     if (Input.pressedKey('KeyM') || Input.tap('pause')) { close(); return; }
     const T2 = tabs(); for (let k = 0; k < T2.length; k++) if (Input.pressedKey('Digit' + (k + 1))) { tab = T2[k][0]; render(); }
   }
@@ -14467,6 +14475,213 @@ const Archer = (() => {
   return { S, updatePlayer, update, camera: camera_, slot, vitals, keysHtml, reset, shoot };
 })();
 
+// §TURF -----------------------------------------------------------------------------------------
+// Faction districts, HQs, faction strength, raids, ranked gangsters with real weapons, and the city
+// police — on your side unless you quit or get fired.
+FACTIONS.pd = { id: 'pd', kind: 'police', name: 'ARC CITY POLICE', short: 'POLICE', glyph: '★', color: '#4a8aff', home: 'heights', likes: ['takedown', 'rescue', 'protect', 'escort'], blurb: 'The city\'s police. You carry their badge — until you hand it back, or they take it.', pal: { torso: '#1a2a5a', legs: '#121a30', helmet: '#1a2a5a', visor: '#9ac0ff', chevron: '#4a8aff', band: '#4a8aff', boots: '#0a0e18', skin: '#c58c6a', hood: '#1a2a5a', arms: '#1a2a5a', hands: '#111', eyes: '#9ac0ff', belt: '#111' }, names: ['Officer Reyes', 'Officer Kim', 'Sgt. Okafor', 'Officer Lund', 'Det. Marsh', 'Officer Patel', 'Sgt. Brandt', 'Officer Nakamura'] };
+const FACTION_HOME = { hollow: 0, vantablack: 1, dockrats: 2, underline: 3, vanguard: 4, lantern: 9, undertow: 13, pd: 10 };
+// ---------- ranks and weapons ----------
+const Arms = (() => {
+  const RANKS = [{ n: 'GRUNT', hp: 1, dmg: 1, sc: 1 }, { n: 'SOLDIER', hp: 1.5, dmg: 1.25, sc: 1.03 }, { n: 'ELITE', hp: 2.3, dmg: 1.6, sc: 1.08 }, { n: 'CAPTAIN', hp: 3.6, dmg: 2, sc: 1.15 }];
+  const W = {
+    bat: { name: 'BAT', melee: true, dmg: 12, ud: 16, knock: 9, rate: [1.1, 1.4] }, knife: { name: 'KNIFE', melee: true, dmg: 9, ud: 13, knock: 4, rate: [0.6, 0.8] },
+    pistol: { name: 'PISTOL', range: 26, dmg: 0.8, ud: 9, rate: [0.9, 1.4] }, smg: { name: 'SMG', range: 22, dmg: 0.45, ud: 5, n: 5, gap: 0.08, rate: [2.0, 2.6], spread: 0.16 },
+    shotgun: { name: 'SHOTGUN', range: 13, dmg: 0.4, ud: 5, n: 6, gap: 0, rate: [1.6, 2.2], spread: 0.3 }, rifle: { name: 'RIFLE', range: 55, dmg: 1.6, ud: 16, rate: [2.4, 3.2], spread: 0.02 },
+    rocket: { name: 'ROCKET LAUNCHER', range: 45, splash: 4.5, dmg: 24, ud: 40, rate: [5, 7] }, molotov: { name: 'MOLOTOV', range: 20, fire: 3.5, dmg: 8, ud: 10, rate: [4.5, 6] },
+    minigun: { name: 'MINIGUN', range: 30, dmg: 0.3, ud: 4, n: 12, gap: 0.1, rate: [3.5, 4.5], spread: 0.18 },
+    taser: { name: 'TASER', range: 11, dmg: 0.5, ud: 6, stun: 3, rate: [2, 3] }, riot: { name: 'RIOT SHIELD', melee: true, dmg: 10, ud: 18, knock: 12, rate: [1.0, 1.3], shield: true },
+  };
+  const BY_RANK = [['bat', 'knife', 'pistol', 'bat'], ['pistol', 'smg', 'shotgun', 'knife'], ['smg', 'rifle', 'shotgun', 'molotov'], ['rocket', 'minigun', 'rifle']];
+  const POLICE = ['pistol', 'pistol', 'shotgun', 'rifle', 'taser', 'riot', 'smg'];
+  function equip(u, o = {}) {
+    let rank = o.rank != null ? o.rank : u.boss ? 3 : u.type === 'brute' ? 2 : (() => { const r = Math.random(); return r < (o.tough ? 0.3 : 0.5) ? 0 : r < (o.tough ? 0.65 : 0.82) ? 1 : r < 0.97 ? 2 : 3; })();
+    if (u._baseHp == null) { u._baseHp = u.hp; u._baseSc = u.rig ? u.rig.mesh.scale.x : 1; } else { u.hp = u._baseHp; if (u.rig) { u.rig.mesh.scale.setScalar(u._baseSc); u.rig.scale = u._baseSc; } }
+    const R = RANKS[rank]; u.rank = rank; u.wpn = o.wpn || (o.police ? fpick(POLICE) : u.type === 'gunner' && rank === 0 ? 'pistol' : fpick(BY_RANK[rank]));
+    if (u.wpn === 'riot') u.shield = true; u.hp *= R.hp; u.hp0 = u.hp; if (u.maxHpV) u.maxHpV = u.hp; u.dmgRank = R.dmg; if (R.sc > 1 && u.rig) { u.rig.mesh.scale.multiplyScalar(R.sc); u.rig.scale = (u.rig.scale || 1) * R.sc; }
+    if (!W[u.wpn].melee && u.type === 'thug') u.type = 'gunner';
+    return u;
+  }
+  const label = u => (u.rank != null ? RANKS[u.rank].n + ' · ' : '') + (u.wpn ? W[u.wpn].name : '');
+  // fires the unit's weapon at a target ('player' or a unit); returns false if the weapon can't reach
+  function fire(u, tg, tpos, d) {
+    const w = W[u.wpn]; if (!w || w.melee || d > w.range) return false; const k = u.dmgRank || 1; const eye = V3(u.pos.x, u.pos.y + 1.5, u.pos.z); const at = V3(tpos.x, tpos.y + 1.1, tpos.z);
+    if (!losClear(eye, at, 0.3)) return false; u.fireT = frnd(w.rate[0], w.rate[1]); u.action = 'rifle'; u.actionT = 0; const col = u.ally ? (FACTIONS[u.ally] || {}).color || '#9ac0ff' : '#ffd080';
+    const hitU = (dmg, stun) => { if (tg !== 'player' && tg.alive && !tg.ko) { Units.hit(tg, dmg * k, null, 'shot', stun || 0.4); if (tg.gang && !tg.angry && u.ally) GangAI.anger(tg); } };
+    if (w.splash) { tracer(eye, at, '#ffb060'); Audio.gun('pulse', eye); Timers.after(0.45, () => { if (!u.alive) return; const p = at.clone().add(V3(frnd(-1.5, 1.5), 0, frnd(-1.5, 1.5))).setY(0.2); Explosions.blast(p, w.splash, 0.7, u); if (tg === 'player' && Player.pos.distanceTo(p) < w.splash) Player.hurt(w.dmg * k, p, 'rocket'); }); return true; }
+    if (w.fire) { tracer(eye, at, '#ff8a3a'); const p = at.clone().setY(0.2); Timers.after(0.4, () => { FX.ring(p.clone().add(V3(0, 0.3, 0)), w.fire, new THREE.Color(2.6, 0.9, 0.3), 40); for (let i = 0; i < 8; i++) Timers.after(i * 0.5, () => { FX.sparks(p.clone().add(V3(frnd(-2, 2), 0.5, frnd(-2, 2))), 4, 0.5, new THREE.Color(2.6, 0.9, 0.3)); if (Player.pos.distanceTo(p) < w.fire) Player.hurt(w.dmg * 0.5 * k, p, 'fire'); for (const o of Units.list) if (o.alive && !o.ko && o !== u && (u.ally ? o.gang : (o.ally || o.cape)) && o.pos.distanceTo(p) < w.fire) Units.hit(o, w.ud * 0.4, null, 'fire', 0.3); }); }); return true; }
+    const n = w.n || 1;
+    for (let i = 0; i < n; i++) Timers.after((w.gap || 0) * i, () => { if (!u.alive || u.ko) return;
+      if (tg === 'player') { Units.shoot(u, 'bullet', w.spread != null ? w.spread : 0.1, w.dmg * k); if (w.stun && Player.pos.distanceTo(u.pos) < w.range) { Player.vel.multiplyScalar(0.3); } }
+      else { tracer(eye, at.clone().add(V3(frnd(-0.3, 0.3), frnd(-0.2, 0.2), frnd(-0.3, 0.3))), col); hitU(w.ud, w.stun); Audio.gun('bullet', eye); } });
+    return true;
+  }
+  function melee(u) { const w = W[u.wpn]; return w && w.melee ? w : null; }
+  return { equip, fire, melee, label, W, RANKS };
+})();
+// ---------- districts, HQs, power, police ----------
+const Turf = (() => {
+  const S = { hq: {}, built: false, popT: 0, attackT: 300, defend: null, scanT: 0 };
+  const st = () => Career.state;
+  const power = f => { const P = (st().power = st().power || {}); if (P[f] == null) P[f] = 100; return P[f]; };
+  const setPower = (f, v) => { st().power[f] = clamp(v, 0, 100); };
+  const homeOf = f => DISTRICTS[FACTION_HOME[f]];
+  const badge = () => st().badge !== false && !st().fired;
+  const friendly = f => f === 'pd' ? badge() : st().team === f || (st().rep[f] || 0) >= (FACTIONS[f].kind === 'gang' || FACTIONS[f].kind === 'corp' ? JOIN_REP : -10);
+  const gangish = f => FACTIONS[f].kind === 'gang' || FACTIONS[f].kind === 'corp';
+  const fallen = f => gangish(f) && st().collapsed && st().collapsed[f];
+  function build() {
+    S.built = true; for (const f in FACTION_HOME) { const D = homeOf(f); if (!D) continue; const bl = City.blocks.filter(b => b.district === D); if (!bl.length) continue; let cx = 0, cz = 0; for (const b of bl) { cx += (b.x0 + b.x1) / 2; cz += (b.z0 + b.z1) / 2; } cx /= bl.length; cz /= bl.length;
+      const cand = City.buildings.filter(b => b.d === D && !b.mirror && (b.x1 - b.x0) > 12 && (b.z1 - b.z0) > 12).sort((a, b) => Math.hypot((a.x0 + a.x1) / 2 - cx, (a.z0 + a.z1) / 2 - cz) - Math.hypot((b.x0 + b.x1) / 2 - cx, (b.z0 + b.z1) / 2 - cz) - (a.h - b.h) * 0.3);
+      const b = cand.find(c => !Interiors.doors.some(dd => dd.b === c) && !Heists.list.some(h => h.b === c) && !Apt.markers.some(m => m.b === c)); if (!b) continue;
+      const ctr = V3((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2); let pos = null, n = null;
+      for (const [nx, nz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) { const p = V3(ctr.x + nx * ((b.x1 - b.x0) / 2 + 1), 0, ctr.z + nz * ((b.z1 - b.z0) / 2 + 1)); if (Nav.free(p.x + nx * 2, p.z + nz * 2)) { pos = p; n = V3(nx, 0, nz); break; } } if (!pos) continue;
+      const F = FACTIONS[f]; const col = new THREE.Color(F.color); const g = new THREE.Group();
+      const door = new THREE.Mesh(new THREE.BoxGeometry(3.2, 3.6, 0.12), new THREE.MeshStandardMaterial({ color: 0x14161c, metalness: 0.7, roughness: 0.25, emissive: col.clone().multiplyScalar(0.18) })); door.position.y = 1.8; g.add(door);
+      const fr = new THREE.MeshBasicMaterial({ color: col.clone().multiplyScalar(2), toneMapped: false }); for (const sx of [-1.7, 1.7]) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.14, 4, 0.18), fr); s.position.set(sx, 2, 0); g.add(s); }
+      const c = canvas(512, 128), gg = c.getContext('2d'); gg.fillStyle = '#07090e'; gg.fillRect(0, 0, 512, 128); gg.strokeStyle = F.color; gg.lineWidth = 8; gg.strokeRect(8, 8, 496, 112); gg.fillStyle = F.color; gg.font = 'bold 46px sans-serif'; gg.textAlign = 'center'; gg.textBaseline = 'middle'; gg.fillText(F.glyph + ' ' + F.short + ' HQ', 256, 66);
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.75), new THREE.MeshBasicMaterial({ map: texFrom(c), toneMapped: false })); sign.position.set(0, 5.2, 0.1); g.add(sign);
+      const ban = new THREE.Mesh(new THREE.PlaneGeometry(2.2, Math.min(18, b.h * 0.6)), new THREE.MeshBasicMaterial({ color: col.clone().multiplyScalar(0.9), side: THREE.DoubleSide })); ban.position.set(-4.5, 6 + Math.min(18, b.h * 0.6) / 2, 0.15); g.add(ban); const ban2 = ban.clone(); ban2.position.x = 4.5; g.add(ban2);
+      g.position.copy(pos).addScaledVector(n, -0.95); g.rotation.y = Math.atan2(n.x, n.z); scene.add(g);
+      LightPool.add({ pos: pos.clone().add(V3(0, 4, 0)).addScaledVector(n, 1), color: col, intensity: 60, range: 16, kind: 'neon' });
+      const T = { name: F.short + ' HQ', sign: F.color, w: 28, dd: 20, h: 6 }; const d = { t: 'hq', T, b, pos, n, mesh: g, sign, id: 'hq' + f, faction: f, hq: true };
+      Interiors.doors.push(d); S.hq[f] = { f, d, b, pos, beacon: null }; }
+  }
+  // ---------- population: each district is full of its people ----------
+  function spawnMember(f, at, o = {}) {
+    if (gangish(f)) { const role = Math.random() < 0.08 ? 'boss' : Math.random() < 0.18 ? 'brute' : Math.random() < 0.55 ? 'gunner' : 'thug'; const u = spawnGang(f, role === 'brute' ? 'thug' : role, at, Object.assign({ spread: 10, aggroR: 16 }, o)); if (u) { u.turf = f; if (role === 'brute') { u.type = 'brute'; } Arms.equip(u, { tough: true, rank: o.rank }); } return u; }
+    const F = FACTIONS[f]; const q = freeSpot(at, 2, 12); const u = Units.spawn(f === 'pd' ? 'officer' : 'ally', q.x, 0.03, q.z, { force: true, pal: f === 'pd' ? F.pal : (F.pal || {}) }); if (!u) return null;
+    u.ally = f; u.state = 'ally'; u.life = 1e9; u.patrol = true; u.post = q.clone(); u.turf = f; u.name = fpick(F.names || ['Agent']); u.hp0 = u.hp; Arms.equip(u, { police: f === 'pd', rank: Math.random() < 0.2 ? 2 : 1 }); return u;
+  }
+  function population(dt) {
+    S.popT -= dt; if (S.popT > 0) return; S.popT = 2.5; const P = Player.pos; const dHere = districtAt(P.x, P.z);
+    const live = f => Units.list.filter(u => u.turf === f && u.alive && !u.ko && u.pos.distanceTo(P) < 140).length;
+    for (const f in FACTION_HOME) { if (f === 'pd' && !badge()) continue; if (fallen(f)) continue; const H = S.hq[f]; const home = homeOf(f); const inHome = dHere === home; const nearHQ = H && H.pos.distanceTo(P) < 160;
+      if (!inHome && !nearHQ) continue; const want = Math.round((nearHQ ? 20 : 14) * (0.5 + power(f) / 200)); const have = live(f);
+      for (let k = 0; k < Math.min(3, want - have); k++) { const a = frnd(0, TAU), r = frnd(35, 75); const at = V3(clamp(P.x + Math.cos(a) * r, 10, CITY_W - 10), 0, clamp(P.z + Math.sin(a) * r, 10, CONFIG.city.quayZ - 10)); if (districtAt(at.x, at.z) !== home && !nearHQ) continue; spawnMember(f, nearHQ && Math.random() < 0.5 ? H.pos : at); } }
+    // police walk every civilian street, and more gangsters roam the city
+    if (badge() && live('pd') < 4) { const a = frnd(0, TAU); spawnMember('pd', V3(clamp(P.x + Math.cos(a) * 50, 10, CITY_W - 10), 0, clamp(P.z + Math.sin(a) * 50, 10, CONFIG.city.quayZ - 10))); }
+    const own = CitySim.ownerAt(P); if (own && gangish(own) && !fallen(own) && live(own) < 8) { const a = frnd(0, TAU); spawnMember(own, V3(clamp(P.x + Math.cos(a) * 55, 10, CITY_W - 10), 0, clamp(P.z + Math.sin(a) * 55, 10, CONFIG.city.quayZ - 10))); }
+  }
+  // ---------- strength: knock out their people, raid their HQ, and a faction breaks ----------
+  function hit(f, n, why) {
+    if (!FACTIONS[f]) return; const before = power(f); setPower(f, before - n); const now = power(f);
+    if (why) Toast.show(FACTIONS[f].glyph + ' <b>' + FACTIONS[f].short + '</b> ' + why + ' · STRENGTH ' + Math.round(now) + '%', 'heat');
+    if (now <= 0 && before > 0) defeat(f);
+  }
+  function defeat(f) {
+    const F = FACTIONS[f]; Hud.banner(F.name + ' IS BROKEN', 'THEIR HQ HAS FALLEN · THEIR TURF IS UP FOR GRABS'); if (gangish(f)) CitySim.collapse(f, 'their HQ fell'); else { st().fallenTeams = st().fallenTeams || {}; st().fallenTeams[f] = true; }
+    Career.pay(5000, F.short + ' DEFEATED'); Prog.earn(1500, G.hero); for (const u of Units.list) if (u.turf === f && u.alive && !u.ko) { u.state = 'flee'; u.fleePt = freeSpot(V3(u.pos.x + frnd(-80, 80), 0, u.pos.z + frnd(-80, 80)), 0, 8); }
+  }
+  function scan(dt) { S.scanT -= dt; if (S.scanT > 0) return; S.scanT = 0.5; for (const u of Units.list) if (u.turf && (u.ko || !u.alive) && !u._turfCounted) { u._turfCounted = true; if (gangish(u.turf) || !friendly(u.turf)) hit(u.turf, u.rank === 3 ? 4 : 0.6); } }
+  // ---------- your side gets attacked: go help ----------
+  function attacks(dt) {
+    const mine = st().team || (badge() ? 'pd' : null); if (!mine || !S.hq[mine]) return;
+    if (S.defend) { const D = S.defend; D.t -= dt; const left = D.units.filter(u => u.alive && !u.ko).length; Hud.hint && D.t > 0 && Player.pos.distanceTo(D.H.pos) < 60 && Hud.hint('DEFEND THE HQ · ' + left + ' ATTACKERS · ' + Math.ceil(D.t) + ' s', 'bad');
+      if (!left) { Hud.banner('HQ HELD', FACTIONS[mine].name + ' OWE YOU'); Career.pay(800, 'HQ DEFENDED'); Career.rep(mine, 8); setPower(mine, power(mine) + 10); Beacons.remove(D.beacon); S.defend = null; }
+      else if (D.t <= 0) { hit(mine, 20, 'LOST GROUND — THEIR HQ WAS OVERRUN'); Beacons.remove(D.beacon); for (const u of D.units) if (u.alive && !u.ko) { u.state = 'flee'; } S.defend = null; } return; }
+    S.attackT -= dt; if (S.attackT > 0) return; S.attackT = frnd(420, 600); const H = S.hq[mine]; const foe = fpick(GANG_IDS.filter(g => !fallen(g))); if (!foe) return;
+    const units = []; for (let k = 0; k < 9; k++) { const u = spawnGang(foe, k % 4 === 0 ? 'gunner' : 'thug', H.pos, { spread: 14, angry: true, aggroR: 40 }); if (u) { Arms.equip(u, { tough: true }); u.rival = true; u.war = true; units.push(u); } }
+    for (let k = 0; k < 3; k++) spawnMember(mine, H.pos);
+    S.defend = { H, units, t: 150, beacon: Beacons.add(H.pos, FACTIONS[foe].color, FACTIONS[mine].short + ' HQ UNDER ATTACK', { icon: '⚠', main: true, h: 160, r: 2 }) };
+    Hud.banner(FACTIONS[mine].short + ' HQ UNDER ATTACK', FACTIONS[foe].name + ' ARE HITTING ' + homeOf(mine).name + ' — GET THERE'); Phone.message && Phone.message(FACTIONS[mine].short, 'They\'re hitting the HQ. We need you. Now.', FACTIONS[mine].color);
+  }
+  // ---------- the HQ room: friends get services, enemies get raided ----------
+  function hqRoom(C, at, R) {
+    const f = at.faction, F = FACTIONS[f]; const fr = friendly(f); const down = fallen(f) || (st().fallenTeams || {})[f];
+    if (down) { R.poster(0, 3, -C.D / 2 + 0.04, 0, 6, 1.4, ['ABANDONED', F.name + ' ARE FINISHED'], '#0a0a0a', '#888'); return; }
+    if (fr) {
+      for (let k = 0; k < 6; k++) R.npc(frnd(-C.W / 2 + 3, C.W / 2 - 3), frnd(-C.D / 2 + 3, 2), frnd(0, TAU), f === 'pd' ? F.pal : null);
+      C.spot('boss', 0, -C.D / 2 + 3, 'T — TALK TO THE CHIEF (TAKE A ' + F.short + ' CONTRACT)', () => { const t = fpick(F.likes || ['takedown', 'rescue', 'protect']); const c = Contracts.make(t, gangish(f) ? 'civ' : f, { op: !gangish(f) }); if (!c) return; if (gangish(f)) c.target = fpick(GANG_IDS.filter(g => g !== f && !fallen(g))) || c.target; Career.accept(c); });
+      C.spot('armory', -C.W / 2 + 3, 0, 'T — ARMORY: COMBAT KIT $150 (FULL HEALTH + ENERGY)', () => { if (Career.spend(150)) { Player.hp = Player.maxHp; Player.mind = Player.maxMind; Toast.show('<b>GEARED UP</b>', 'big'); } });
+      C.spot('backup', C.W / 2 - 3, 0, 'T — CALL A SQUAD (3 ' + F.short + ' FIGHTERS FOLLOW YOU)', () => { for (let k = 0; k < 3; k++) { const u = gangish(f) ? spawnGang(f, 'gunner', Player.pos, { spread: 3 }) : spawnAlly(f === 'pd' ? 'lantern' : f, Player.pos, 160); if (u && gangish(f)) { u.ally = 'lantern'; u.gang = null; u.life = 160; } } Toast.show(F.short + ' SQUAD WITH YOU'); });
+      C.spot('intel', 0, C.D / 2 - 4, 'T — WAR ROOM: FACTION STRENGTH', () => Toast.show(Object.keys(FACTION_HOME).filter(x => FACTIONS[x]).map(x => FACTIONS[x].short + ' ' + Math.round(power(x)) + '%').join(' · '), 'big'));
+      if (f === 'pd') C.spot('badge', -C.W / 2 + 3, C.D / 2 - 4, badge() ? 'T — HAND IN YOUR BADGE (RESIGN)' : st().fired ? 'FIRED — THEY WON\'T TAKE YOU BACK YET' : 'T — TAKE THE BADGE BACK', () => { if (badge()) resign(); else if (!st().fired) { st().badge = true; Toast.show('★ <b>BADGE BACK ON</b>', 'big'); } });
+      return;
+    }
+    // hostile: defenders, a captain, and three things to break
+    const n = 6 + Math.round(power(f) / 20); for (let k = 0; k < n; k++) { const u = gangish(f) ? spawnGang(f, k === 0 ? 'boss' : k % 3 === 0 ? 'gunner' : 'thug', V3(C.X + frnd(-C.W / 2 + 3, C.W / 2 - 3), 0, C.Z + frnd(-C.D / 2 + 3, 1)), { spread: 1, angry: true, aggroR: 40 }) : null; if (u) { Arms.equip(u, { rank: k === 0 ? 3 : k < 3 ? 2 : 1 }); u.job = C; u.turf = f; C.units.push(u); } }
+    if (Math.random() < 0.5 && typeof Capes !== 'undefined') { const c = Capes.spawn({ at: V3(C.X, 0, C.Z - 2), rogue: true }); if (c) { c.cape.hostile = true; C.units.push(c); Toast.show('A ROGUE HERO WORKS FOR ' + F.short + ' — WATCH OUT', 'heat'); } }
+    C.fight = { pay: 600 + n * 80, f, label: F.short + ' HQ CLEARED' }; Hud.banner('RAID · ' + F.name + ' HQ', 'BREAK THE WAR ROOM, THE VAULT AND THE ARMORY');
+    const once = k => { st().raids = st().raids || {}; const key = f + k + st().day; if (st().raids[key]) { Toast.show('ALREADY DONE TODAY'); return false; } st().raids[key] = 1; return true; };
+    C.spot('warroom', 0, -C.D / 2 + 3, 'T — HACK THE WAR ROOM (TIMING)', () => R.Mini.timing('WAR ROOM HACK', 0, 'ACCESS', sc => { if (sc && once('w')) { hit(f, 15 + sc * 3, 'LOST THEIR WAR ROOM'); reinforce(f, C); } }));
+    C.spot('vault', -C.W / 2 + 3, -C.D / 2 + 4, 'T — CRACK THE VAULT (TIMING · CASH)', () => R.Mini.timing('VAULT', 0, 'TUMBLER', sc => { if (sc && once('v')) { Career.pay(400 + sc * 250, F.short + ' VAULT'); hit(f, 12, 'LOST THEIR VAULT'); reinforce(f, C); } }));
+    C.spot('armory', C.W / 2 - 3, -C.D / 2 + 4, 'T — SABOTAGE THE ARMORY (HAMMER T)', () => R.Mini.reps('SABOTAGE', k => { if (k >= 12 && once('a')) { Explosions.blast(V3(C.X + C.W / 2 - 3, 0.5, C.Z - C.D / 2 + 4), 5, 0.9, null); hit(f, 18, 'LOST THEIR ARMORY'); reinforce(f, C); } }));
+  }
+  function reinforce(f, C) { Toast.show('REINFORCEMENTS INCOMING', 'heat'); Timers.after(6, () => { if (!Interiors.inside) return; for (let k = 0; k < 4; k++) { const u = spawnGang(f, k % 2 ? 'gunner' : 'thug', V3(C.X, 0, C.Z + C.D / 2 - 3), { spread: 2, angry: true, aggroR: 40 }); if (u) { Arms.equip(u, { rank: 2 }); u.job = C; u.turf = f; C.units.push(u); } } const rv = fpick(GANG_IDS.filter(g => g !== f && !fallen(g))); if (rv && Math.random() < 0.4) { Toast.show(FACTIONS[rv].short + ' SMELL BLOOD — THEY\'RE HERE TOO', 'heat'); for (let k = 0; k < 3; k++) { const u = spawnGang(rv, 'gunner', V3(C.X - C.W / 2 + 3, 0, C.Z + C.D / 2 - 3), { spread: 2, angry: true, aggroR: 40 }); if (u) { u.rival = true; Arms.equip(u, {}); u.job = C; C.units.push(u); } } } }); }
+  // ---------- the badge ----------
+  function resign() { st().badge = false; Hud.banner('BADGE HANDED IN', 'YOU WORK ALONE NOW — THE POLICE WILL TREAT YOU LIKE ANYONE ELSE'); for (const u of Units.list) if (u.ally === 'pd' && u.alive) { u.state = 'flee'; u.leaving = true; } }
+  function fire_(why) { st().fired = true; st().badge = false; Hud.banner('YOU\'RE FIRED', why || 'TOO MANY INNOCENT PEOPLE GOT HURT — THE BADGE IS GONE'); for (const u of Units.list) if (u.ally === 'pd' && u.alive) { u.state = 'flee'; u.leaving = true; } }
+  function update(dt) {
+    if (!G.career || G.mode !== 'play') return; if (st().badge == null) st().badge = true; if (st().pdRep == null) st().pdRep = 20;
+    if (!S.built || !Interiors.doors.some(d => d.hq)) build();
+    population(dt); scan(dt); attacks(dt);
+    for (const f in S.hq) { const H = S.hq[f]; if (!H.beacon && H.pos.distanceTo(Player.pos) < 260) H.beacon = Beacons.add(H.pos, FACTIONS[f].color, FACTIONS[f].short + ' HQ', { icon: FACTIONS[f].glyph, h: 90, r: 1.2 }); else if (H.beacon && H.pos.distanceTo(Player.pos) > 300) { Beacons.remove(H.beacon); H.beacon = null; } }
+    st().pdRep = Math.min(40, st().pdRep + dt / 60); if (badge() && st().pdRep < -30) fire_(); if (st().fired && st().pdRep > 10) st().fired = false;
+  }
+  function heat(amt) { // while you carry the badge, harm costs police standing instead of a manhunt
+    if (!G.career || !badge()) return false; st().pdRep = (st().pdRep || 20) - amt * 0.35; if (amt > 2 && Math.random() < 0.3) Toast.show('★ POLICE STANDING ' + Math.round(st().pdRep) + (st().pdRep < -10 ? ' — CAREFUL, THEY\'LL TAKE THE BADGE' : ''), 'heat'); return true;
+  }
+  function reset() { S.built = false; S.hq = {}; S.defend = null; S.attackT = 300; }
+  return { S, update, hqRoom, power, friendly, homeOf, badge, resign, heat, reset, fallen, spawnMember, hit };
+})();
+// ---------- the interactive city map ----------
+const CityMap = (() => {
+  const V = { x: 0, z: 0, zoom: 1, init: false, drag: null, hover: null, layers: { turf: true, hq: true, jobs: true, crimes: true, heroes: true, police: true, villains: true } };
+  let cv = null, t = 0;
+  const base = () => { const sx = cv.width / (CITY_W + 60), sz = cv.height / (CONFIG.city.quayZ + 40); return Math.min(sx, sz); };
+  const X = x => cv.width / 2 + (x - V.x) * base() * V.zoom, Z = z => cv.height / 2 + (z - V.z) * base() * V.zoom;
+  const toWorld = (px, pz) => ({ x: V.x + (px - cv.width / 2) / (base() * V.zoom), z: V.z + (pz - cv.height / 2) / (base() * V.zoom) });
+  function attach(c) {
+    cv = c; if (!V.init) { V.init = true; V.x = CITY_W / 2; V.z = CONFIG.city.quayZ / 2; }
+    const pt = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * cv.width, y: (e.clientY - r.top) / r.height * cv.height }; };
+    cv.onpointerdown = e => { const p = pt(e); V.drag = { x: p.x, y: p.y, vx: V.x, vz: V.z, moved: false }; cv.setPointerCapture(e.pointerId); };
+    cv.onpointermove = e => { const p = pt(e); if (V.drag) { const k = base() * V.zoom; if (Math.hypot(p.x - V.drag.x, p.y - V.drag.y) > 6) V.drag.moved = true; V.x = V.drag.vx - (p.x - V.drag.x) / k; V.z = V.drag.vz - (p.y - V.drag.y) / k; } V.hover = toWorld(p.x, p.y); draw(); };
+    cv.onpointerup = e => { const p = pt(e); if (V.drag && !V.drag.moved) { const w = toWorld(p.x, p.y); Phone.setWaypoint(V3(w.x, 0, w.z), what(w).title || 'WAYPOINT'); } V.drag = null; draw(); };
+    cv.onwheel = e => { e.preventDefault(); const p = pt(e); const before = toWorld(p.x, p.y); V.zoom = clamp(V.zoom * (e.deltaY > 0 ? 0.85 : 1.18), 0.8, 9); const after = toWorld(p.x, p.y); V.x += before.x - after.x; V.z += before.z - after.z; draw(); };
+    cv.onpointerleave = () => { V.hover = null; draw(); };
+    draw();
+  }
+  function what(w) {
+    const D = districtAt(w.x, w.z); const o = Career.state.blocks ? CitySim.ownerAt(V3(w.x, 0, w.z)) : null; let hq = null; for (const f in Turf.S.hq) if (Turf.S.hq[f].pos.distanceTo(V3(w.x, 0, w.z)) < 25) hq = f;
+    return { D, o, hq, title: hq ? FACTIONS[hq].short + ' HQ' : D ? D.name : '' };
+  }
+  function draw() {
+    if (!cv || !cv.isConnected) return; const g = cv.getContext('2d'), W = cv.width, H = cv.height, st = Career.state; t = performance.now() / 1000; const k = base() * V.zoom;
+    g.fillStyle = '#04070d'; g.fillRect(0, 0, W, H); g.fillStyle = '#071a2a'; g.fillRect(0, Z(CONFIG.city.quayZ), W, H);
+    // territory
+    if (V.layers.turf && st.blocks) City.blocks.forEach((b, i) => { const F = FACTIONS[st.blocks[i]]; if (!F) return; g.globalAlpha = 0.28; g.fillStyle = F.color; g.fillRect(X(b.x0 - 6), Z(b.z0 - 6), (b.x1 - b.x0 + 12) * k, (b.z1 - b.z0 + 12) * k); g.globalAlpha = 1; });
+    if (V.layers.turf) for (const f in FACTION_HOME) { const D = DISTRICTS[FACTION_HOME[f]]; for (const b of City.blocks) if (b.district === D) { g.strokeStyle = FACTIONS[f].color; g.globalAlpha = 0.5; g.lineWidth = 1; g.strokeRect(X(b.x0 - 6), Z(b.z0 - 6), (b.x1 - b.x0 + 12) * k, (b.z1 - b.z0 + 12) * k); g.globalAlpha = 1; } }
+    for (const b of City.blocks) if (b.type === 'park') { g.fillStyle = '#123018'; g.fillRect(X(b.x0), Z(b.z0), (b.x1 - b.x0) * k, (b.z1 - b.z0) * k); }
+    g.fillStyle = '#1c2636'; for (const b of City.buildings) { const x = X(b.x0), z = Z(b.z0); if (x > W || z > H || x + (b.x1 - b.x0) * k < 0 || z + (b.z1 - b.z0) * k < 0) continue; g.fillRect(x, z, (b.x1 - b.x0) * k, (b.z1 - b.z0) * k); }
+    // district names
+    g.textAlign = 'center'; g.font = `700 ${Math.round(clamp(10 * Math.sqrt(V.zoom), 10, 18))}px ui-monospace,monospace`;
+    for (const d of DISTRICTS) { let sx = 0, sz = 0, n = 0; for (const b of City.blocks) if (b.district === d) { sx += (b.x0 + b.x1) / 2; sz += (b.z0 + b.z1) / 2; n++; } if (!n) continue; const f = Object.keys(FACTION_HOME).find(x => FACTION_HOME[x] === d.id); g.fillStyle = f ? FACTIONS[f].color : 'rgba(255,255,255,.5)'; g.fillText(d.name + (f ? ' · ' + FACTIONS[f].short : ''), X(sx / n), Z(sz / n)); }
+    const pulse = 0.5 + 0.5 * Math.sin(t * 4); const icon = (x, z, ch, c, s = 14) => { g.fillStyle = c; g.font = `700 ${s}px sans-serif`; g.fillText(ch, X(x), Z(z) + s / 3); };
+    if (V.layers.hq) for (const f in Turf.S.hq) { const Hq = Turf.S.hq[f]; g.fillStyle = FACTIONS[f].color; g.beginPath(); g.arc(X(Hq.pos.x), Z(Hq.pos.z), 9 + pulse * 3, 0, TAU); g.globalAlpha = 0.25; g.fill(); g.globalAlpha = 1; icon(Hq.pos.x, Hq.pos.z, FACTIONS[f].glyph, FACTIONS[f].color, 16); g.font = '700 10px ui-monospace,monospace'; g.fillText(FACTIONS[f].short + ' HQ · ' + Math.round(Turf.power(f)) + '%', X(Hq.pos.x), Z(Hq.pos.z) + 20); }
+    if (V.layers.jobs) for (const m of Career.mapMarkers()) icon(m.x, m.z, m.icon, m.c, m.main ? 20 : 14);
+    if (V.layers.crimes) for (const C of Crimes.list) if (!C.done) icon(C.at.x, C.at.z, '⚠', '#ff5a5a', 14 + pulse * 3);
+    if (V.layers.villains && Villains.active) icon(Villains.active.u.pos.x, Villains.active.u.pos.z, '☠', '#ff3b4f', 20 + pulse * 4);
+    if (V.layers.villains && GangWar.active) icon(GangWar.active.c.x, GangWar.active.c.z, '⚔', '#ff9a8a', 20);
+    if (V.layers.heroes && typeof Capes !== 'undefined') for (const u of Capes.S.list) if (u.alive && !u.ko) { g.fillStyle = u.cape.rogue || u.cape.hostile ? '#ff3b4f' : Capes.TEAMS[u.cape.team].col; g.beginPath(); g.arc(X(u.pos.x), Z(u.pos.z), 4, 0, TAU); g.fill(); }
+    if (V.layers.police) for (const u of Units.list) if (u.alive && !u.ko && u.ally === 'pd') { g.fillStyle = '#4a8aff'; g.fillRect(X(u.pos.x) - 2, Z(u.pos.z) - 2, 4, 4); }
+    for (const m of Net.markers()) { g.fillStyle = m.c; g.beginPath(); g.arc(X(m.x), Z(m.z), 6, 0, TAU); g.fill(); g.fillStyle = '#fff'; g.font = 'bold 11px monospace'; g.fillText(m.name, X(m.x), Z(m.z) - 10); }
+    const p = Player.pos; g.save(); g.translate(X(p.x), Z(p.z)); g.rotate(-Player.yaw + Math.PI); g.fillStyle = '#46f0ff'; g.shadowColor = '#46f0ff'; g.shadowBlur = 12; g.beginPath(); g.moveTo(0, -10); g.lineTo(-7, 8); g.lineTo(7, 8); g.closePath(); g.fill(); g.restore();
+    // hover card
+    if (V.hover) { const w = what(V.hover); const lines = [w.title, w.D ? w.D.city : '', w.o && FACTIONS[w.o] ? 'HELD BY ' + FACTIONS[w.o].name : '', w.hq ? 'STRENGTH ' + Math.round(Turf.power(w.hq)) + '% · ' + (Turf.friendly(w.hq) ? 'FRIENDLY — SERVICES INSIDE' : 'HOSTILE — RAID IT') : '', 'CLICK: SET WAYPOINT · DRAG: PAN · WHEEL: ZOOM'].filter(Boolean);
+      const hx = clamp(X(V.hover.x) + 14, 0, W - 290), hz = clamp(Z(V.hover.z) + 14, 0, H - 18 * lines.length - 12); g.fillStyle = 'rgba(4,10,18,.92)'; g.fillRect(hx, hz, 280, 18 * lines.length + 10); g.strokeStyle = 'rgba(70,240,255,.5)'; g.strokeRect(hx, hz, 280, 18 * lines.length + 10); g.textAlign = 'left'; lines.forEach((l, i) => { g.fillStyle = i ? '#bfe8ff' : '#fff'; g.font = (i ? '600 11px' : '800 13px') + ' ui-monospace,monospace'; g.fillText(l, hx + 10, hz + 20 + i * 18); }); }
+  }
+  function html() {
+    const L = V.layers; const b = (k, n) => `<button data-ml="${k}" class="${L[k] ? 'on' : ''}" style="${L[k] ? 'background:#46f0ff;color:#021015' : ''}">${n}</button>`;
+    const facs = Object.keys(FACTION_HOME).filter(f => FACTIONS[f]).map(f => `<span style="color:${FACTIONS[f].color};margin-right:10px">${FACTIONS[f].glyph} ${FACTIONS[f].short} ${Math.round(Turf.power(f))}%${Turf.friendly(f) ? ' ✓' : ''}</span>`).join('');
+    return `<div class="pact" style="flex-wrap:wrap">${b('turf', 'TERRITORY')}${b('hq', 'HQs')}${b('jobs', 'JOBS')}${b('crimes', 'CRIMES')}${b('heroes', 'HEROES')}${b('police', 'POLICE')}${b('villains', 'VILLAINS & WARS')}<button data-mz="me">⌖ ME</button><button data-mz="in">＋</button><button data-mz="out">－</button><button data-mz="all">FULL CITY</button></div><div class="pdim" style="margin:6px 0">${facs}</div>`;
+  }
+  function bind(el) {
+    el.querySelectorAll('[data-ml]').forEach(b => b.onclick = () => { V.layers[b.dataset.ml] = !V.layers[b.dataset.ml]; b.style.background = V.layers[b.dataset.ml] ? '#46f0ff' : ''; b.style.color = V.layers[b.dataset.ml] ? '#021015' : ''; draw(); });
+    el.querySelectorAll('[data-mz]').forEach(b => b.onclick = () => { const a = b.dataset.mz; if (a === 'me') { V.x = Player.pos.x; V.z = Player.pos.z; V.zoom = Math.max(V.zoom, 3); } else if (a === 'in') V.zoom = Math.min(9, V.zoom * 1.4); else if (a === 'out') V.zoom = Math.max(0.8, V.zoom / 1.4); else { V.zoom = 1; V.x = CITY_W / 2; V.z = CONFIG.city.quayZ / 2; } draw(); });
+  }
+  return { attach, draw, html, bind, V };
+})();
+
 // §SHARED -------------------------------------------------------------------------------------
 // One city for everyone online. The player with the lowest id is the host: only the host rolls
 // crimes, gang wars and villains, and everyone gets the same ones in the same places. Knockouts,
@@ -14663,7 +14878,7 @@ const Helmet = (() => {
       for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { g.beginPath(); g.moveTo(x + a * (r - 6), y + b * r * 0.4); g.lineTo(x + a * (r - 6), y + b * (r - 6)); g.lineTo(x + a * r * 0.4, y + b * (r - 6)); g.stroke(); }
       // callout
       const bx = x + r + 40, by = y - r - 10; g.beginPath(); g.moveTo(x + r * 0.7, y - r * 0.7); g.lineTo(bx - 6, by + 8); g.lineTo(bx + 150, by + 8); g.stroke();
-      const name = best.villain ? VILLAIN_DEFS[best.villain].name : best.cape ? best.cape.name : best.boss ? (best.name || 'BOSS') : (best.gang && FACTIONS[best.gang] ? FACTIONS[best.gang].short + ' ' : '') + String(best.type).toUpperCase();
+      const name = best.villain ? VILLAIN_DEFS[best.villain].name : best.cape ? best.cape.name : best.boss ? (best.name || 'BOSS') : (best.gang && FACTIONS[best.gang] ? FACTIONS[best.gang].short + ' ' : '') + (best.wpn ? Arms.label(best) : String(best.type).toUpperCase());
       const thr = best.villain ? 'OMEGA' : best.cape ? 'HIGH' : best.boss ? 'HIGH' : best.type === 'gunner' ? 'MED' : 'LOW';
       txt(name, bx, by + 2, c, '800 11px ui-monospace,monospace'); txt(Math.round(best.pos.distanceTo(P.pos)) + ' M · THREAT ' + thr + (locked ? ' · LOCKED' : ''), bx, by + 22, 'rgba(220,250,255,.85)', '600 9px ui-monospace,monospace');
       const hp = clamp(best.hp / (best.maxHpV || best.hp0 || 100), 0, 1); g.fillStyle = 'rgba(255,255,255,.15)'; g.fillRect(bx, by + 28, 150, 4); g.fillStyle = c; g.fillRect(bx, by + 28, 150 * hp, 4); } }
@@ -15008,7 +15223,7 @@ const Game = {
     Music.setLevel(0); Hud.banner('YOU WAKE UP AT ' + H.name, 'HOSPITAL BILL ' + fmtCash(H.fine + fine) + ' · BANKED CASH IS SAFE');
     try { renderer.domElement.requestPointerLock(); } catch { }
   },
-  quitCareer() { Career.save(); Phone.close(); Apt.reset(); Activities.reset(); WorldPlus.reset(); Interiors.reset(); Villains.reset(); Chair.reset(); Coop.reset(); GangWar.reset(); Ops.reset(); Capes.reset(); G.career = false; Input.releaseLock(); Hud.show(false); Hud.boss(null); this.toTitle(); },
+  quitCareer() { Career.save(); Phone.close(); Apt.reset(); Activities.reset(); WorldPlus.reset(); Interiors.reset(); Villains.reset(); Chair.reset(); Coop.reset(); GangWar.reset(); Ops.reset(); Capes.reset(); Turf.reset(); G.career = false; Input.releaseLock(); Hud.show(false); Hud.boss(null); this.toTitle(); },
   end() {
     $('detainedflash').classList.add('hidden');
     const score = Score.total;
@@ -15134,7 +15349,7 @@ function frame(now) {
   Mirror.update(camera);
   if (Coop.on) Coop.render(rdt); else if (debugToggles.noPost) renderer.render(scene, camera); else composer.render(rdt);
   Acro.post(); HeroModels.sync(Player.rig); Ghosts.update(rdt); Ripple.update(rdt); if (M === 'play' || M === 'title') Critters.update(dt);
-  DayNight.update(rdt); Defence.update(rdt); Design.update(rdt); Pigeons.update(rdt); LensFlare.update(rdt); Mobile.update(rdt); Beacons.update(); Net.update(rdt); Coop.update(dt, rdt); GPS.update(rdt); ChairOps.update(rdt); if (!Coop.chairIsP2) Ops.update(rdt, null); GangWar.update(dt); Capes.update(dt); Shared.update(dt); Missions.update(dt); Helmet.update(rdt); SuitHUD.update(rdt); if (live) Threads.update(rdt * (G.hero === 'thread' && Thread.focusOn ? 0.5 : 1) * (M === 'play' || M === 'title' || M === 'detained' ? 1 : 0)); Hud.update(rdt); Audio.update(rdt); Replay.record(dt); Debug.update(rdt); autoQuality(rdt);
+  DayNight.update(rdt); Defence.update(rdt); Design.update(rdt); Pigeons.update(rdt); LensFlare.update(rdt); Mobile.update(rdt); Beacons.update(); Net.update(rdt); Coop.update(dt, rdt); GPS.update(rdt); ChairOps.update(rdt); if (!Coop.chairIsP2) Ops.update(rdt, null); GangWar.update(dt); Capes.update(dt); Shared.update(dt); Missions.update(dt); Turf.update(dt); Helmet.update(rdt); SuitHUD.update(rdt); if (live) Threads.update(rdt * (G.hero === 'thread' && Thread.focusOn ? 0.5 : 1) * (M === 'play' || M === 'title' || M === 'detained' ? 1 : 0)); Hud.update(rdt); Audio.update(rdt); Replay.record(dt); Debug.update(rdt); autoQuality(rdt);
   Input.endFrame();
 }
 
@@ -15156,7 +15371,7 @@ async function boot() {
   G.mode = 'title';
   $('loading').style.display = 'none';
   Menus.showTitle();
-  window.KINETIC = { G, Player, Heat, Units, Vehicles, Air, Walker, Prog, Records, TK, Catch, Shield, Vortex, Overload, Game, City, Props, Tut, Peds, Projectiles, Speed, Hero, Mobile, Design, DayNight, Defence, Hospital, Interiors, Phone, Thread, Threads, Snare, Ninja, Courses, CitySim, Incidents, Counters, Lieutenants, Leaders, Rivals, Reputation, Career, Crimes, Contracts, Job, Apt, Phone, Beacons, GangAI, spawnGang, spawnAlly, FACTIONS, Rescue, Pacer, Hazards, Shift, Heists, Critters, Guards, CloseCall, Debug, Score, Challenges, Cosmetics, Dampen, liftCap, CONFIG, world: () => world, camera, scene, IntKit, Net, Activities, WorldPlus, Emote, Cortex, Sovereign, CamRig, Acro, Chair, Villains, Forge, Coop, Freerun, SuitHUD, GPS, Explosions, Contracts, Job, Archer, Helmet, Missions, Career, Shared, Net, Music, Audio, Capes, Cortex: typeof Cortex !== "undefined" ? Cortex : null, RoomExtras, Bot, ChairOps, Ops, GangWar, HEROES, Input, Menus, Photo, Replay };
+  window.KINETIC = { G, Player, Heat, Units, Vehicles, Air, Walker, Prog, Records, TK, Catch, Shield, Vortex, Overload, Game, City, Props, Tut, Peds, Projectiles, Speed, Hero, Mobile, Design, DayNight, Defence, Hospital, Interiors, Phone, Thread, Threads, Snare, Ninja, Courses, CitySim, Incidents, Counters, Lieutenants, Leaders, Rivals, Reputation, Career, Crimes, Contracts, Job, Apt, Phone, Beacons, GangAI, spawnGang, spawnAlly, FACTIONS, Rescue, Pacer, Hazards, Shift, Heists, Critters, Guards, CloseCall, Debug, Score, Challenges, Cosmetics, Dampen, liftCap, CONFIG, world: () => world, camera, scene, IntKit, Net, Activities, WorldPlus, Emote, Cortex, Sovereign, CamRig, Acro, Chair, Villains, Forge, Coop, Freerun, SuitHUD, GPS, Explosions, Contracts, Job, Turf, Arms, CityMap, Phone, Archer, Helmet, Missions, Career, Shared, Net, Music, Audio, Capes, Cortex: typeof Cortex !== "undefined" ? Cortex : null, RoomExtras, Bot, ChairOps, Ops, GangWar, HEROES, Input, Menus, Photo, Replay };
   if (BENCH) Game.start({});
   requestAnimationFrame(t => { lastNow = t; frame(t); });
 }
