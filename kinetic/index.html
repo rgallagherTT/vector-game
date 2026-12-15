@@ -3480,6 +3480,7 @@ const Player = {
   hurt(d, from, cause) {
     if (typeof Sovereign !== 'undefined' && Sovereign.onHurt(d, from)) return;
     if (G.hero === 'shift' && typeof Cortex !== 'undefined') d *= Cortex.armour();
+    if (G.hero === 'tempest' && typeof Tempest !== 'undefined') { d = Tempest.formArmour(d, cause); if (d <= 0) return; }
     if (G.hero === 'behemoth' && typeof Behemoth !== 'undefined') { if (cause === 'fall') return; d *= Behemoth.armour(); Behemoth.onHurt(d); }
     if (this.detained || G.mode !== 'play' || G.god) return;
     if (this.iframes > 0 || (this.dodgeT > 0)) return;
@@ -10530,12 +10531,12 @@ const Mobile = (() => {
     speed: [['BLITZ', 'm0', 'big'], ['FLICK', 'm2'], ['JUMP', 'Space', 'big'], ['PHASE', 'KeyQ'], ['DISARM', 'KeyE'], ['DODGE', 'ControlLeft'], ['WHIRL', 'Digit2'], ['SONIC', 'Digit3'], ['RELAY', 'Digit4'], ['OVERDR', 'KeyR'], ['BOOTH', 'KeyF'], ['SPRINT', 'ShiftLeft']],
     shift: [['LANCE', 'm0', 'big'], ['DOMINATE', 'm2', 'big'], ['JUMP', 'Space', 'big'], ['STORM', 'Digit3'], ['CRUSH', 'Digit4'], ['SHIELD', 'Digit2'], ['READ', 'KeyF'], ['SWAP', 'KeyZ'], ['LET GO', 'KeyR'], ['PROJECT', 'KeyQ'], ['COPY ID', 'KeyE'], ['SUGGEST', 'KeyG'], ['WIPE', 'KeyX'], ['ASTRAL', 'KeyV'], ['OVERMIND', 'KeyU'], ['AUTOPILOT', 'Digit1'], ['BOARD', 'KeyB']],
     nano: [['STRIKE', 'm0', 'big'], ['GUARD', 'm2', 'big'], ['JUMP', 'Space', 'big'], ['CONSTRUCT', 'KeyQ'], ['HARVEST', 'KeyE'], ['BLADE', 'Digit1'], ['HAMMER', 'Digit2'], ['CANNON', 'Digit5'], ['SHIELD', 'Digit3'], ['WHIP', 'Digit4'], ['SWARM', 'KeyF'], ['ASSIMILATE', 'KeyG'], ['DECOYS', 'KeyX'], ['REBUILD', 'KeyR'], ['COLOSSUS', 'KeyU'], ['DOWN', 'ControlLeft']],
-    tempest: [['ATTACK', 'm0', 'big'], ['POWER', 'm2', 'big'], ['JUMP', 'Space', 'big'], ['ELEMENT', 'KeyR'], ['MOVE', 'ControlLeft'], ['FREEZE', 'Digit1'], ['CLASH', 'Digit2'], ['QUAKE', 'Digit3'], ['STORM', 'Digit4'], ['AVATAR', 'KeyU']],
+    tempest: [['ATTACK', 'm0', 'big'], ['POWER', 'm2', 'big'], ['JUMP', 'Space', 'big'], ['ELEMENT', 'KeyR'], ['FORM', 'KeyG'], ['MOVE', 'ControlLeft'], ['FREEZE', 'Digit1'], ['CLASH', 'Digit2'], ['QUAKE', 'Digit3'], ['STORM', 'Digit4'], ['AVATAR', 'KeyU']],
     behemoth: [['SMASH', 'm0', 'big'], ['GRAB', 'm2', 'big'], ['LEAP', 'Space', 'big'], ['BOULDER', 'Digit1'], ['ROAR', 'Digit2'], ['CHARGE', 'Digit3'], ['BURST', 'Digit4'], ['CLAP', 'KeyQ'], ['SLAM', 'KeyE'], ['RAMPAGE', 'KeyU'], ['SPRINT', 'ShiftLeft']],
     archer: [['SHOOT', 'm0', 'big'], ['SNIPE', 'm2', 'big'], ['JUMP', 'Space', 'big'], ['EXPLOSIVE', 'Digit1'], ['SHOCK', 'Digit2'], ['NET', 'Digit3'], ['CLUSTER', 'Digit4'], ['STORM', 'KeyQ'], ['SMOKE', 'Digit5'], ['RICOCHET', 'KeyE'], ['GRAPPLE', 'KeyR'], ['FOCUS', 'KeyU'], ['ROLL', 'ControlLeft']],
     thread: [['BLADE', 'm0', 'big'], ['SWING', 'm2', 'big'], ['JUMP', 'Space', 'big'], ['ZIP', 'KeyQ'], ['SNARE', 'KeyE'], ['DODGE', 'ControlLeft'], ['SHURIKEN', 'Digit1'], ['TETHER', 'KeyR'], ['FOCUS', 'KeyF'], ['SMOKE', 'Digit2'], ['TRIP', 'Digit3'], ['CROUCH', 'KeyC'], ['BARRIER', 'KeyX'], ['SPRINT', 'ShiftLeft']],
   };
-  const ICON = { SHOOT: '➶', SNIPE: '⌖', EXPLOSIVE: '✸', NET: '⌗', CLUSTER: '⁂', RICOCHET: '⟲', GRAPPLE: '⚓', ROLL: '↯', FOCUS: '◎', LIFT: '✋', DROP: '⤓', JUMP: '⤒', PUSH: '⟫', CATCH: '◎', DODGE: '↯', FIRE: '✹', BARRIER: '▦', BLITZ: '⚡', FLICK: '➶', PHASE: '◌', DISARM: '✂', WHIRL: '🌀', SONIC: '◉', RELAY: '⇄', OVERDR: '⏩', BOOTH: '⌂', LANCE: '✦', DOMINATE: '🧠', STORM: '✺', CRUSH: '⬇', SHIELD: '⛨', READ: '👁', SWAP: '⇆', 'LET GO': '✕', PROJECT: '◐', 'COPY ID': '⧉', SUGGEST: '💬', WIPE: '⌫', ASTRAL: '☄', OVERMIND: '☯', AUTOPILOT: '⟳', BOARD: '▤', STRIKE: '⚔', GUARD: '⛨', CONSTRUCT: '⬡', HARVEST: '⚙', BLADE: '🗡', HAMMER: '⚒', CANNON: '◎', WHIP: '〰', SWARM: '⁂', ASSIMILATE: '⊕', DECOYS: '👥', REBUILD: '♻', COLOSSUS: '⬢', DOWN: '⤓', SWING: '⤾', ZIP: '➹', SNARE: '⌗', SHURIKEN: '✴', TETHER: '⚓', FOCUS: '◔', SMOKE: '☁', TRIP: '⌁', CROUCH: '⤵', SPRINT: '»', ATTACK: '✦', POWER: '✺', ELEMENT: '⟳', MOVE: '➹', FREEZE: '❄', CLASH: '⇼', QUAKE: '≋', AVATAR: '✹', SMASH: '✊', GRAB: '✋', LEAP: '⤒', BOULDER: '⬣', ROAR: '◉', CHARGE: '⇒', BURST: '✚', CLAP: '≋', SLAM: '◎', RAMPAGE: '☢', '1': '1', '2': '2', '3': '3', '4': '4' };
+  const ICON = { SHOOT: '➶', SNIPE: '⌖', EXPLOSIVE: '✸', NET: '⌗', CLUSTER: '⁂', RICOCHET: '⟲', GRAPPLE: '⚓', ROLL: '↯', FOCUS: '◎', LIFT: '✋', DROP: '⤓', JUMP: '⤒', PUSH: '⟫', CATCH: '◎', DODGE: '↯', FIRE: '✹', BARRIER: '▦', BLITZ: '⚡', FLICK: '➶', PHASE: '◌', DISARM: '✂', WHIRL: '🌀', SONIC: '◉', RELAY: '⇄', OVERDR: '⏩', BOOTH: '⌂', LANCE: '✦', DOMINATE: '🧠', STORM: '✺', CRUSH: '⬇', SHIELD: '⛨', READ: '👁', SWAP: '⇆', 'LET GO': '✕', PROJECT: '◐', 'COPY ID': '⧉', SUGGEST: '💬', WIPE: '⌫', ASTRAL: '☄', OVERMIND: '☯', AUTOPILOT: '⟳', BOARD: '▤', STRIKE: '⚔', GUARD: '⛨', CONSTRUCT: '⬡', HARVEST: '⚙', BLADE: '🗡', HAMMER: '⚒', CANNON: '◎', WHIP: '〰', SWARM: '⁂', ASSIMILATE: '⊕', DECOYS: '👥', REBUILD: '♻', COLOSSUS: '⬢', DOWN: '⤓', SWING: '⤾', ZIP: '➹', SNARE: '⌗', SHURIKEN: '✴', TETHER: '⚓', FOCUS: '◔', SMOKE: '☁', TRIP: '⌁', CROUCH: '⤵', SPRINT: '»', ATTACK: '✦', POWER: '✺', ELEMENT: '⟳', FORM: '◈', MOVE: '➹', FREEZE: '❄', CLASH: '⇼', QUAKE: '≋', AVATAR: '✹', SMASH: '✊', GRAB: '✋', LEAP: '⤒', BOULDER: '⬣', ROAR: '◉', CHARGE: '⇒', BURST: '✚', CLAP: '≋', SLAM: '◎', RAMPAGE: '☢', '1': '1', '2': '2', '3': '3', '4': '4' };
   const CFG = Object.assign({ size: 1, sens: 1, assist: true, lefty: false, haptic: true, autocam: true }, Store.get('touchcfg', {}));
   const saveCfg = () => Store.set('touchcfg', CFG);
   const buzz = ms => { if (CFG.haptic && navigator.vibrate) try { navigator.vibrate(ms); } catch (e) { } };
@@ -14648,10 +14649,11 @@ TREES.tempest = {
 CHALLENGES_BY.tempest = [{ id: 'tpFreeze', name: 'Freeze a building with five enemies around it', reward: 700 }, { id: 'tpClash', name: 'Crush someone with Tectonic Clash', reward: 800 }, { id: 'tpCombo', name: 'Land all four element combos', reward: 900 }, { id: 'tpAvatar', name: 'Become the Elemental Avatar', reward: 900 }];
 RECORD_DEFS_BY.tempest = [['bestScore', 'Best score', v => fmt(v)], ['highestHeat', 'Highest heat', v => v || 0]];
 HERO_SLOTS.tempest = [
-  { id: 'attack', key: 'LMB', name: 'ATTACK', g: '✦' }, { id: 'power', key: 'RMB', name: 'POWER', g: '✺' }, { id: 'move', key: 'CTRL', name: 'MOVE', g: '➹' }, { id: 'element', key: 'R', name: 'ELEMENT', g: '⟳' },
+  { id: 'attack', key: 'LMB', name: 'ATTACK', g: '✦' }, { id: 'power', key: 'RMB', name: 'POWER', g: '✺' }, { id: 'move', key: 'CTRL', name: 'MOVE', g: '➹' }, { id: 'element', key: 'R', name: 'ELEMENT', g: '⟳' }, { id: 'form', key: 'G', name: 'FORM', g: '◈' },
   { id: 'freeze', key: '1', name: 'FREEZE', g: '❄' }, { id: 'clash', key: '2', name: 'CLASH', g: '⇼' }, { id: 'quake', key: '3', name: 'QUAKE', g: '≋' }, { id: 'storm', key: '4', name: 'STORM', g: 'ϟ' }, { id: 'avatar', key: 'U', name: 'AVATAR', g: '✹' },
 ];
 TUT_BY.tempest = [
+  ['form', 'ELEMENTAL FORM', '<b>G</b> turns your whole body into the element: water lets bullets pass through, fire burns, ice freezes the ground, lightning is fast, rock is tough, wind flies.'],
   ['wheel', 'ELEMENTS', '<b>R</b> turns the element wheel: fire, ice, lightning, earth, wind, water. <b>LMB</b> attacks, <b>RMB</b> is the big move, <b>CTRL</b> moves you.'],
   ['combo', 'COMBOS', 'Attack with two elements in a row: <b>fire → ice</b> steam, <b>water → lightning</b> shock flood, <b>wind → fire</b> fire tornado, <b>earth → ice</b> glacier wall.'],
   ['city', 'THE CITY', '<b>1</b> freezes a building solid. <b>2</b> smashes two buildings together. <b>3</b> earthquake. <b>4</b> storm. <b>U</b> at full essence: Avatar.'],
@@ -14692,6 +14694,7 @@ const Tempest = (() => {
   // ---------- projectiles ----------
   function shot(kind, opts = {}) { const from = opts.from || hand(); const col = C(kind === 'slab' ? 'earth' : kind); const big = kind === 'slab';
     const m = big ? new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.2, 1.6), ROCKMAT) : new THREE.Mesh(new THREE.SphereGeometry(kind === 'fire' ? 0.35 : 0.22, 10, 8), new THREE.MeshBasicMaterial({ color: col.clone().multiplyScalar(2.2), toneMapped: false }));
+    if (kind === 'ice') { m.geometry = new THREE.OctahedronGeometry(0.24); m.scale.set(0.7, 0.7, 2.8); } if (!big) m.add(glowSprite(col, kind === 'fire' ? 2.4 : 1.5)); FX.glow(from.clone(), 1.2, col.r * 2, col.g * 2, col.b * 2, 0.1);
     m.position.copy(from); scene.add(m); const t = opts.tgt !== undefined ? opts.tgt : lockOn(); const to = t ? V3(t.pos.x, t.pos.y + 1.1, t.pos.z) : aim();
     S.shots.push({ kind, m, pos: from.clone(), vel: to.sub(from).normalize().multiplyScalar(big ? 40 : 60).add(V3(0, big ? 3 : 0, 0)), tgt: t, life: 2.5, col }); }
   function impact(s, p) { const k = s.kind, R = reach();
@@ -14704,7 +14707,7 @@ const Tempest = (() => {
     const step = s.vel.clone().multiplyScalar(dt), L = step.length(), dir = step.clone().divideScalar(L || 1);
     for (const u of Units.list) { if (!hostile(u)) continue; const c = V3(u.pos.x, u.pos.y + 1.1, u.pos.z).sub(s.pos); const t = clamp(c.dot(dir), 0, L); if (c.addScaledVector(dir, -t).length() < (s.kind === 'slab' ? 1.6 : 0.9)) { at = s.pos.clone().addScaledVector(dir, t); if (s.kind !== 'fire' && s.kind !== 'slab') hit(u, 20, dir.clone().multiplyScalar(5).add(V3(0, 2, 0)), 0.8); break; } }
     if (!at) { const h = castRay(s.pos.x, s.pos.y, s.pos.z, dir.x, dir.y, dir.z, L + 0.3, GROUPS.losStatic); if (h) at = s.pos.clone().addScaledVector(dir, h.toi); else if (s.pos.y + step.y < 0.1) at = s.pos.clone().setY(0.2); }
-    s.pos.add(step); s.m.position.copy(s.pos); if (s.kind === 'slab') { s.m.rotation.x += dt * 3; s.m.rotation.y += dt * 2; } else if (Math.random() < 0.6) FX.sparks(s.pos.clone(), 1, 0.2, s.col.clone().multiplyScalar(1.6));
+    s.pos.add(step); s.m.position.copy(s.pos); if (s.kind === 'slab') { s.m.rotation.x += dt * 3; s.m.rotation.y += dt * 2; } else { s.m.lookAt(s.pos.clone().add(s.vel)); trail(s.pos.clone(), s.col, s.kind === 'fire' ? 0.95 : 0.55, s.kind === 'fire' ? 0.4 : 0.28); if (s.kind === 'fire' && Math.random() < 0.5) FX.sparks(s.pos.clone(), 1, 0.3, new THREE.Color(2.8, 1, 0.2)); }
     if (at || s.life <= 0) { impact(s, at || s.pos); scene.remove(s.m); S.shots.splice(i, 1); } } }
   function shove(p, r, power, cone) { for (const o of objs) { if (!o.body || o.kind === 'unit' || o.heldBy) continue; const t = o.body.translation(); const d = V3(t.x - p.x, 0, t.z - p.z); const L = d.length(); if (L > r) continue; if (cone && d.clone().normalize().dot(cone) < 0.4) continue; if (!isDyn(o)) { if (!o.grabbable || o.kind === 'heli' || o.kind === 'walker' || o.kind === 'walkerleg' || (o.fixed && o.kind !== 'car' && o.kind !== 'prop')) continue; } const k = power * (1 - L / r); const m = (o.mass || 500) / 60; impulse(o, d.x / (L || 1) * k * m, k * 0.45 * m, d.z / (L || 1) * k * m); } }
   // ---------- the six elements: LMB ----------
@@ -14712,7 +14715,7 @@ const Tempest = (() => {
   function spikes(from, dir) { for (let i = 0; i < 8; i++) Timers.after(i * 0.05, () => { const p = from.clone().addScaledVector(dir, 2 + i * 1.7 * reach()).setY(0); const m = new THREE.Mesh(new THREE.ConeGeometry(0.7, 3.2, 6), ROCKMAT); m.position.copy(p); addFx(m, 1.6, (F, k) => { const g = Math.min(1, (F.life - F.t) * 8); m.scale.set(1, g, 1); m.position.y = 1.6 * g - (F.t < 0.4 ? (0.4 - F.t) * 8 : 0); }, false); FX.dust(p, 6, 1.5); for (const u of foes(p, 1.8)) hit(u, 26, V3(0, 15, 0), 1.6); }); Audio.thud(from, 0.8); }
   function gust(p, f, power = 1) { FX.ring(p.clone().addScaledVector(f, 4).add(V3(0, 1.2, 0)), 6, C('wind').multiplyScalar(1.4), 50); for (const u of foes(p, 15 * reach())) { const d = V3().subVectors(u.pos, p).setY(0); if (d.clone().normalize().dot(f) < 0.5) continue; hit(u, 10 * power, f.clone().multiplyScalar(22 * power).add(V3(0, 7, 0)), 1.5); } shove(p, 16 * reach(), 30 * power, f); Audio.whoosh && Audio.whoosh(); }
   function whip(p, f) { const t = lockOn(0.85, 14); const end = t ? V3(t.pos.x, t.pos.y + 1.2, t.pos.z) : p.clone().addScaledVector(f, 10).add(V3(0, 1.2, 0)); bolt(hand(), end, C('water'), 0.25, 6); for (const u of foes(p, 10 * reach())) { const d = V3().subVectors(u.pos, p).setY(0); if (d.clone().normalize().dot(f) < 0.7) continue; hit(u, 24, d.normalize().multiplyScalar(-9).add(V3(0, 4, 0)), 1.2); u.wetT = G.time + 8; } FX.sparks(end, 14, 0.5, C('water').multiplyScalar(1.6)); }
-  function attack(id) { const P = Player, f = fwd(); S.act = { k: 'push', t: 0 }; S.heading = P.yaw + Math.PI;
+  function attack(id) { const P = Player, f = fwd(); S.act = { k: 'push', t: 0 }; S.heading = P.yaw + Math.PI; castPose(({ fire: 'cast', ice: 'cast', lightning: 'cast', earth: 'slam', wind: 'sweep', water: 'sweep' })[id], id === 'earth' ? 0.5 : 0.35);
     if (id === 'fire') shot('fire'); else if (id === 'ice') { shot('ice'); }
     else if (id === 'lightning') { const t = lockOn(0.9, 60 * reach()); if (t) chain(t, hand(), 5, 24, C('lightning')); else bolt(hand(), aim(), C('lightning')); }
     else if (id === 'earth') spikes(P.pos.clone(), V3().subVectors(aim(), P.pos).setY(0).normalize());
@@ -14797,12 +14800,12 @@ const Tempest = (() => {
     P.iframes = (P.iframes || 0) - dt; S.moveT -= dt;
     const [mx, my] = Input.move(); const camF = V3(-Math.sin(P.yaw), 0, -Math.cos(P.yaw)), camR = V3(Math.cos(P.yaw), 0, -Math.sin(P.yaw)); const wish = V3().addScaledVector(camF, my).addScaledVector(camR, mx);
     const mv = S.moveT > 0 ? S.move : null; const avatar = S.avatarT > 0;
-    let speed = Input.down('sprint') ? 14 : 7.5; if (mv === 'ice') speed = 22; if (mv === 'earth') speed = 19; if (mv === 'wind') speed = 18;
+    let speed = Input.down('sprint') ? 14 : 7.5; if (mv === 'ice') speed = 22; if (mv === 'earth') speed = 19; if (mv === 'wind') speed = 18; speed *= formSpeed();
     const tgt = mv === 'water' ? S.jetDir.clone().multiplyScalar(30) : wish.multiplyScalar(speed);
     P.vel.x = damp(P.vel.x, tgt.x, mv === 'water' ? 25 : P.grounded ? 10 : 3, dt); P.vel.z = damp(P.vel.z, tgt.z, mv === 'water' ? 25 : P.grounded ? 10 : 3, dt);
     if (avatar) { P.vel.y = damp(P.vel.y, (S.avatarY - P.pos.y) * 2, 4, dt); }
     else if (P.grounded) { P.vel.y = Math.max(P.vel.y, -1); if (Input.tap('jump')) { P.vel.y = 10.5; P.grounded = false; } }
-    else { P.vel.y += -24 * dt; if ((mv === 'wind' || cur().id === 'wind') && Input.down('jump')) P.vel.y = Math.max(P.vel.y, mv === 'wind' ? 5 : -2.5); }
+    else { P.vel.y += -24 * dt; if ((mv === 'wind' || cur().id === 'wind') && Input.down('jump')) P.vel.y = Math.max(P.vel.y, mv === 'wind' ? 5 : -2.5); if (S.form === 'wind' || S.form === 'fire') { if (Input.down('jump')) P.vel.y = S.form === 'wind' ? 8 : 5.5; else if (S.form === 'wind') P.vel.y = Math.max(P.vel.y, -2); } }
     if (mv === 'ice' && P.grounded && Math.random() < 0.5) FX.sparks(P.pos.clone().add(V3(0, 0.1, 0)), 2, 0.2, new THREE.Color(1.6, 2.3, 2.6));
     if (mv === 'earth') for (const u of foes(P.pos, 2.6)) if (!u._bowl || G.time - u._bowl > 0.8) { u._bowl = G.time; hit(u, 24, V3(P.vel.x, 0, P.vel.z).normalize().multiplyScalar(12).add(V3(0, 7, 0)), 1.5); }
     let want = { x: P.vel.x * dt, y: P.vel.y * dt, z: P.vel.z * dt };
@@ -14818,9 +14821,84 @@ const Tempest = (() => {
     poseRig(rig, { t: G.time, speed: P.grounded ? Math.sqrt(P.speed2) * 0.85 : 0, air: !P.grounded, action: act ? 'push' : null, at: S.act ? S.act.t : 0, aimPitch: P.pitch * 0.6 }, dt);
     if (avatar || (!P.grounded && cur().id === 'wind' && Input.down('jump'))) { rig.bones.uaL.rotation.set(0, 0, 1.2); rig.bones.uaR.rotation.set(0, 0, -1.2); }
     // the coat glows with the element
-    const mats = rig.model && rig.model.root.userData.elMats; if (mats) { const c = C(cur().id).multiplyScalar(0.35 + 0.15 * Math.sin(G.time * 4)); for (const m of mats) m.emissive.copy(c); }
-    orbs(dt);
+    const mats = rig.model && rig.model.root.userData.elMats; if (mats) { const c = C(cur().id).multiplyScalar(0.1 + 0.05 * Math.sin(G.time * 4)); for (const m of mats) m.emissive.copy(c); }
+    orbs(dt); updateLook(dt);
   }
+  // ---------- the look: glowing hands, orbiting motes, trails, cast poses, and the elemental form ----------
+  const GLOWTEX = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.25, 'rgba(255,255,255,.55)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+  const glowSprite = (col, s = 1) => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOWTEX, color: col.clone(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false })); m.scale.setScalar(s); return m; };
+  const LOOK = { hands: null, motes: null, trail: [], pose: null, poseT: 0, bonesL: null, bonesR: null, model: null };
+  function trail(p, col, s = 0.6, life = 0.35) { if (LOOK.trail.length > 160) { const o = LOOK.trail.shift(); scene.remove(o.m); } const m = glowSprite(col, s); m.position.copy(p); scene.add(m); LOOK.trail.push({ m, t: life, life, s }); }
+  function castPose(k, t = 0.35) { LOOK.pose = k; LOOK.poseT = t; }
+  // a shader that turns the body into the element: a glowing rim, and a living noise that flows through it
+  const FORM = {
+    water: { base: 0x1a5cd8, glow: '#4ab8ff', a: 0.5, sp: 1.3, g: 0.45, r: 1.1, rough: 0.05, metal: 0.2, crack: 0 },
+    fire: { base: 0x1a0500, glow: '#ff6a1a', a: 0.88, sp: -2.2, g: 0.85, r: 0.9, rough: 0.8, metal: 0, crack: 0 },
+    ice: { base: 0xa8e4f4, glow: '#9ff4ff', a: 0.7, sp: 0.15, g: 0.22, r: 0.8, rough: 0.04, metal: 0.35, crack: 0 },
+    lightning: { base: 0x1a1030, glow: '#c8a0ff', a: 0.78, sp: 4, g: 0.8, r: 0.9, rough: 0.3, metal: 0.3, crack: 0 },
+    earth: { base: 0x3a3028, glow: '#ff7a2a', a: 1, sp: 0.2, g: 1.1, r: 0.12, rough: 1, metal: 0, crack: 1 },
+    wind: { base: 0xffffff, glow: '#e8fff4', a: 0.08, sp: 2.5, g: 0.3, r: 0.7, rough: 0.2, metal: 0, crack: 0 },
+  };
+  const UT = { value: 0 };
+  function formMat(id) { const F = FORM[id]; const m = new THREE.MeshStandardMaterial({ color: F.base, roughness: F.rough, metalness: F.metal, transparent: F.a < 1, opacity: 1, depthWrite: F.a >= 1, emissive: 0x000000 });
+    const U = { uT: UT, uC: { value: new THREE.Color(F.glow) }, uSp: { value: F.sp }, uG: { value: F.g }, uA: { value: F.a }, uCr: { value: F.crack }, uR: { value: F.r } }; m.userData.U = U;
+    m.onBeforeCompile = sh => { Object.assign(sh.uniforms, U);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFP; varying vec3 vFN;').replace('#include <project_vertex>', '#include <project_vertex>\nvFP = (modelMatrix * vec4(transformed, 1.0)).xyz; vFN = normalize(mat3(modelMatrix) * objectNormal);');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vFP; varying vec3 vFN; uniform float uT, uSp, uG, uA, uCr, uR; uniform vec3 uC;
+float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+float fbm(vec3 p){ return vn(p) * 0.55 + vn(p * 2.1) * 0.3 + vn(p * 4.3) * 0.15; }`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+vec3 fV = normalize(cameraPosition - vFP); float fFr = pow(1.0 - abs(dot(fV, normalize(vFN))), 2.4);
+float fN = fbm(vFP * 2.6 + vec3(0.0, -uT * uSp, uT * 0.3));
+float fK = uCr > 0.5 ? smoothstep(0.47, 0.5, fN) * (1.0 - smoothstep(0.5, 0.53, fN)) * 3.0 : fN;
+totalEmissiveRadiance += uC * (fFr * uR + fK * uG);
+diffuseColor.a = clamp(uA + fFr * 0.4 * uR + fN * 0.12, 0.0, 1.0);`);
+    }; return m; }
+  function applyForm(id) { const m = Player.rig && Player.rig.model; if (!m) return; m.root.traverse(o => { if (!o.isMesh) return; if (!o.userData.origMat) o.userData.origMat = o.material; o.material = id ? formMat(id) : o.userData.origMat; }); }
+  function setForm(on) { const id = cur().id; if (on) { S.form = id; applyForm(id); Hud.banner(EL[S.el].name + ' FORM', ({ water: 'BULLETS PASS RIGHT THROUGH YOU', fire: 'YOU BURN EVERYTHING YOU TOUCH', ice: 'THE GROUND FREEZES UNDER YOU', lightning: 'FASTER THAN THUNDER', earth: 'NOTHING HURTS ROCK', wind: 'YOU ARE THE SKY' })[id]); burst(id, 2); }
+    else { if (S.form) burst(S.form, 1); S.form = null; applyForm(null); } }
+  function burst(id, k = 1) { const c = C(id), p = Player.pos.clone().add(V3(0, 1.1, 0)); FX.ring(Player.pos.clone().add(V3(0, 0.2, 0)), 3.5 * k, c.clone().multiplyScalar(2), 70); FX.glow(p.clone(), 3 * k, c.r * 3, c.g * 3, c.b * 3, 0.25); for (let i = 0; i < 26 * k; i++) { const a = i / (26 * k) * TAU * 2, r = 0.6 + i * 0.06; trail(Player.pos.clone().add(V3(Math.cos(a) * r, i * 0.09, Math.sin(a) * r)), c, 0.5, 0.5 + i * 0.01); } FX.sparks(p, 30 * k, 1, c.clone().multiplyScalar(1.8)); Shake.add(0.15 * k); }
+  // what each form does to damage (returns the damage you actually take)
+  function formArmour(d, cause) { const f = S.form; if (!f) return d; const shot = cause === 'bullet' || cause === 'shot' || cause === 'gun';
+    if (f === 'water') return shot ? 0 : d * 0.5; if (f === 'fire') return cause === 'fire' || cause === 'explosion' ? 0 : d * 0.6; if (f === 'ice') return d * 0.4; if (f === 'earth') return d * 0.25; if (f === 'wind') return Math.random() < 0.5 ? 0 : d * 0.5; if (f === 'lightning') return cause === 'shock' ? 0 : d * 0.6; return d; }
+  function updateForm(dt) { const f = S.form; if (!f) return; const P = Player; P.mind -= 5 * dt; if (P.mind <= 0) { P.mind = 0; setForm(false); Toast.show('OUT OF ESSENCE — FORM ENDS', 'heat'); return; }
+    if (f !== cur().id) { S.form = cur().id; applyForm(S.form); burst(S.form, 1); }
+    const c = C(f); const U = 0.5; const m = P.rig && P.rig.model; if (f === 'lightning' && m) m.root.traverse(o => { if (o.isMesh && o.material.userData.U) o.material.userData.U.uG.value = 0.8 + Math.random() * 2.2; });
+    if (Math.random() < 0.45) trail(P.pos.clone().add(V3(frnd(-0.4, 0.4), frnd(0.1, 1.9), frnd(-0.4, 0.4))), c.clone().multiplyScalar(0.7), frnd(0.15, 0.35), 0.6);
+    if (f === 'water' && Math.random() < 0.5) FX.sparks(P.pos.clone().add(V3(0, 0.2, 0)), 2, 0.3, new THREE.Color(0.6, 1.4, 2.6));
+    if (f === 'lightning' && Math.random() < 0.25) bolt(P.pos.clone().add(V3(frnd(-0.5, 0.5), frnd(0.2, 1.8), frnd(-0.5, 0.5))), P.pos.clone().add(V3(frnd(-1.6, 1.6), frnd(0, 2.2), frnd(-1.6, 1.6))), c, 0.08, 4);
+    S.formTick = (S.formTick || 0) - dt; if (S.formTick > 0) return; S.formTick = 0.25;
+    for (const u of foes(P.pos, f === 'fire' ? 3.2 : 2.4)) { if (f === 'fire') hit(u, 6, null, 0.3, 'fire'); else if (f === 'water') { u.wetT = G.time + 6; hit(u, 4, V3().subVectors(u.pos, P.pos).setY(0).normalize().multiplyScalar(8).add(V3(0, 2, 0)), 0.8); } else if (f === 'ice') freezeUnit(u, 2.5); else if (f === 'lightning') hit(u, 8, V3(0, 2, 0), 1.2, 'shock'); else if (f === 'earth' && P.speed2 > 30) hit(u, 14, V3().subVectors(u.pos, P.pos).setY(0).normalize().multiplyScalar(10).add(V3(0, 5, 0)), 1.2); }
+    if (f === 'ice' && P.grounded) { const dI = new THREE.Mesh(new THREE.CircleGeometry(1.3, 16), new THREE.MeshStandardMaterial({ color: 0xd8f8ff, roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.6, depthWrite: false })); dI.rotation.x = -Math.PI / 2; dI.position.copy(P.pos).setY(0.04); addFx(dI, 6, null); }
+    if (f === 'fire') FX.sparks(P.pos.clone().add(V3(0, 0.3, 0)), 4, 0.4, new THREE.Color(2.8, 1.1, 0.2)); }
+  const formSpeed = () => ({ water: 1.35, fire: 1.15, ice: 1.2, lightning: 1.7, earth: 0.85, wind: 1.5 })[S.form] || 1;
+  function updateLook(dt) { UT.value = G.time; const P = Player, rig = P.rig; if (!rig) return; const c = C(cur().id);
+    // the hands: find the model's hand bones once
+    const model = rig.model; if (model !== LOOK.model) { LOOK.model = model; LOOK.bonesL = model && model.root.getObjectByName('LeftHand'); LOOK.bonesR = model && model.root.getObjectByName('RightHand'); }
+    if (!LOOK.hands) { LOOK.hands = [glowSprite(c, 0.5), glowSprite(c, 0.5)]; LOOK.hands.forEach(h => scene.add(h)); LOOK.light = new THREE.PointLight(0xffffff, 0, 7, 2); scene.add(LOOK.light); }
+    const charging = Input.down('throw') || S.charge > 0 || S.avatarT > 0; const pulse = 0.3 + 0.08 * Math.sin(G.time * 7) + (charging ? 0.3 + S.charge * 0.5 : 0) + (LOOK.poseT > 0 ? 0.25 : 0);
+    const hp = [LOOK.bonesL, LOOK.bonesR].map((b, i) => b ? b.getWorldPosition(V3()) : P.pos.clone().add(V3(i ? 0.4 : -0.4, 1.0, 0)));
+    LOOK.hands.forEach((h, i) => { h.visible = true; h.position.copy(hp[i]); h.material.color.copy(c).multiplyScalar(1.3); h.scale.setScalar(pulse * (1 + 0.1 * Math.sin(G.time * 13 + i))); });
+    LOOK.light.position.copy(hp[1]); LOOK.light.color.copy(c); LOOK.light.intensity = 3 + pulse * 6;
+    if (Math.random() < 0.2) trail(hp[Math.random() < 0.5 ? 0 : 1].clone().add(V3(frnd(-0.1, 0.1), frnd(0, 0.15), frnd(-0.1, 0.1))), c, 0.18, 0.4);
+    // motes that orbit him in a slow helix
+    const N = S.form ? 26 : 12; if (!LOOK.motes || LOOK.motes.length !== N) { if (LOOK.motes) LOOK.motes.forEach(m => scene.remove(m)); LOOK.motes = []; for (let i = 0; i < N; i++) { const m = glowSprite(c, 0.16); scene.add(m); LOOK.motes.push(m); } }
+    const sp = S.form ? 2.6 : 1.1; LOOK.motes.forEach((m, i) => { const a = G.time * sp + i / N * TAU, y = ((i / N + G.time * 0.15) % 1) * 2.1; const r = 0.75 + Math.sin(G.time * 1.7 + i) * 0.12; m.position.set(P.pos.x + Math.cos(a) * r, P.pos.y + 0.1 + y, P.pos.z + Math.sin(a) * r); m.material.color.copy(c).multiplyScalar(1.2); m.scale.setScalar(0.07 + 0.035 * Math.sin(G.time * 5 + i)); });
+    // trails fade and shrink
+    for (let i = LOOK.trail.length - 1; i >= 0; i--) { const T = LOOK.trail[i]; T.t -= dt; const k = Math.max(0, T.t / T.life); T.m.scale.setScalar(T.s * (0.3 + 0.7 * k)); T.m.material.opacity = k; T.m.position.y += dt * 0.4; if (T.t <= 0) { scene.remove(T.m); LOOK.trail.splice(i, 1); } }
+    // the cast poses: arms blend to the move and back
+    LOOK.poseT -= dt; const held = Input.down('throw'); const pose = held && (cur().id === 'fire' || cur().id === 'ice' || cur().id === 'lightning') ? 'beam' : LOOK.poseT > 0 ? LOOK.pose : S.avatarT > 0 ? 'up' : null;
+    LOOK.w = damp(LOOK.w || 0, pose ? 1 : 0, 14, dt); if (pose) LOOK.last = pose; const w = LOOK.w; if (w < 0.01) return; const B = rig.bones, p = LOOK.last, pit = P.pitch * 0.6;
+    const set = (b, x, y, z) => { if (!B[b]) return; B[b].rotation.x += (x - B[b].rotation.x) * w; B[b].rotation.y += (y - B[b].rotation.y) * w; B[b].rotation.z += (z - B[b].rotation.z) * w; };
+    if (p === 'cast') { set('uaR', -1.55 - pit, 0, -0.15); set('laR', -0.1, 0, 0); set('uaL', -0.4, 0, 0.35); }
+    else if (p === 'beam') { set('uaR', -1.5 - pit, 0, -0.22); set('uaL', -1.5 - pit, 0, 0.22); set('laR', -0.05, 0, 0); set('laL', -0.05, 0, 0); }
+    else if (p === 'up') { set('uaR', -2.9, 0, -0.35); set('uaL', -2.9, 0, 0.35); set('laR', -0.3, 0, 0); set('laL', -0.3, 0, 0); }
+    else if (p === 'slam') { const k = clamp(1 - LOOK.poseT / 0.5, 0, 1); set('uaR', -2.9 + k * 2.6, 0, -0.3); set('uaL', -2.9 + k * 2.6, 0, 0.3); }
+    else if (p === 'sweep') { set('uaR', -1.3, 0, -1.0 + (0.35 - LOOK.poseT) * 5); set('uaL', -0.5, 0, 0.6); }
+  }
+  function cleanLook() { if (LOOK.hands) { LOOK.hands.forEach(h => scene.remove(h)); scene.remove(LOOK.light); LOOK.hands = null; } if (LOOK.motes) { LOOK.motes.forEach(m => scene.remove(m)); LOOK.motes = null; } for (const T of LOOK.trail) scene.remove(T.m); LOOK.trail = []; LOOK.w = 0; if (S.form) { S.form = null; applyForm(null); } }
   function move() { const P = Player, id = cur().id; S.move = id; Audio.whoosh && Audio.whoosh();
     if (id === 'fire') { P.vel.y = 21; const f = fwd(); P.vel.x += f.x * 8; P.vel.z += f.z * 8; P.grounded = false; Explosions.blast(P.pos.clone(), 3.5, 0.4, FRIEND); S.moveT = 0.1; }
     else if (id === 'ice') S.moveT = 3;
@@ -14834,7 +14912,9 @@ const Tempest = (() => {
   function update(rdt, dt) {
     if (G.mode !== 'play') return; for (const k in S.cd) S.cd[k] -= rdt; const P = Player;
     P.mind = Math.min(P.maxMind, P.mind + (9 + Prog.level('essence') * 2) * rdt * (S.avatarT > 0 ? 0 : 1));
-    if (Input.pressedKey('KeyR')) { S.el = (S.el + 1) % EL.length; FX.ring(P.pos.clone().add(V3(0, 1, 0)), 2.4, C(cur().id).multiplyScalar(1.8), 40); Audio.ui && Audio.ui(1.2); Tut.done && Tut.done('wheel'); if (S.beam) { scene.remove(S.beam); S.beam = null; } S.charge = 0; }
+    if (Input.pressedKey('KeyG')) { if (S.form) setForm(false); else if (P.mind < 20) Toast.show('NEEDS 20 ESSENCE', 'heat'); else setForm(true); }
+    updateForm(rdt);
+    if (Input.pressedKey('KeyR')) { S.el = (S.el + 1) % EL.length; burst(cur().id, 1); Audio.ui && Audio.ui(1.2); Tut.done && Tut.done('wheel'); if (S.beam) { scene.remove(S.beam); S.beam = null; } S.charge = 0; }
     const id = cur().id;
     if (Input.down('grab') && (S.cd.attack || 0) <= 0) { S.cd.attack = S.avatarT > 0 ? 0.35 : id === 'lightning' ? 0.4 : id === 'earth' || id === 'wind' ? 0.55 : CD.attack;
       const L = S.last; const key = L && G.time - L.t < 1.8 && L.el !== id ? L.el + '>' + id : null;
@@ -14844,7 +14924,7 @@ const Tempest = (() => {
       S.last = { el: id, t: G.time }; }
     power(id, Input.down('throw'), Input.up('throw'), rdt);
     if (Input.tap('dodge') && (S.cd.move || 0) <= 0) { if (Player.mind >= COST.move) { S.cd.move = CD.move; Player.mind -= COST.move; move(); } }
-    const go = (k, fn, key) => { if (!Input.pressedKey(key)) return; if (!ready(k)) return; if (fn() === false) { S.cd[k] = 0; Player.mind += COST[k]; } else Tut.done && Tut.done('city'); };
+    const go = (k, fn, key) => { if (!Input.pressedKey(key)) return; if (!ready(k)) return; castPose(k === 'quake' ? 'slam' : 'up', 0.8); burst(k === 'freeze' ? 'ice' : k === 'clash' || k === 'quake' ? 'earth' : 'lightning', 1); if (fn() === false) { S.cd[k] = 0; Player.mind += COST[k]; } else Tut.done && Tut.done('city'); };
     go('freeze', deepFreeze, 'Digit1'); go('clash', clash, 'Digit2'); go('quake', quake, 'Digit3'); go('storm', storm, 'Digit4');
     if (Input.pressedKey('KeyU')) { if (S.avatarT > 0) { S.avatarT = 0.01; } else if (P.mind < P.maxMind - 0.5) Toast.show('AVATAR NEEDS FULL ESSENCE · ' + Math.round(P.mind / P.maxMind * 100) + '%', 'heat'); else { S.avatarT = 25; S.avatarY = Math.max(P.pos.y, 0) + 9; Hud.banner('ELEMENTAL AVATAR', 'ALL SIX AT ONCE'); Shake.add(0.6); FX.ring(P.pos.clone(), 10, new THREE.Color(2, 2, 2), 100); Challenges.flag && Challenges.flag('tpAvatar'); } }
     if (S.avatarT > 0) { S.avatarT -= rdt; P.mind = P.maxMind * S.avatarT / 25; if (S.avatarT <= 0) { S.avatarT = 0; P.mind = 0; Toast.show('THE AVATAR FADES'); } }
@@ -14855,13 +14935,13 @@ const Tempest = (() => {
     for (let i = S.zones.length - 1; i >= 0; i--) { const Z = S.zones[i]; Z.t -= rdt; if (Z.t <= 0) { S.zones.splice(i, 1); continue; } for (const u of Units.list) if (hostile(u) && !S.frozen.has(u) && u.pos.x > Z.x0 && u.pos.x < Z.x1 && u.pos.z > Z.z0 && u.pos.z < Z.z1 && Math.random() < rdt * 0.6) hit(u, 2, V3(frnd(-3, 3), 3, frnd(-3, 3)), 1.2); }
     wheelHud();
   }
-  function wheelHud() { if (!S.wheel) { const d = document.createElement('div'); d.id = 'elwheel'; d.style.cssText = 'position:fixed;left:50%;bottom:118px;transform:translateX(-50%);display:flex;gap:6px;z-index:30;pointer-events:none;font:600 11px/1 system-ui,sans-serif;letter-spacing:.08em'; d.innerHTML = EL.map((e, i) => `<div data-i="${i}" style="padding:5px 8px;border-radius:10px;background:rgba(10,14,20,.55);color:${e.col};border:1px solid rgba(255,255,255,.12);transition:transform .15s">${e.g} ${e.name}</div>`).join(''); document.body.appendChild(d); S.wheel = d; }
+  function wheelHud() { if (!S.wheel) { const d = document.createElement('div'); d.id = 'elwheel'; d.style.cssText = 'position:fixed;left:50%;bottom:192px;transform:translateX(-50%);display:flex;gap:6px;z-index:30;pointer-events:none;font:600 11px/1 system-ui,sans-serif;letter-spacing:.08em'; d.innerHTML = EL.map((e, i) => `<div data-i="${i}" style="padding:5px 8px;border-radius:10px;background:rgba(10,14,20,.55);color:${e.col};border:1px solid rgba(255,255,255,.12);transition:transform .15s">${e.g} ${e.name}</div>`).join(''); document.body.appendChild(d); S.wheel = d; }
     S.wheel.style.display = G.hero === 'tempest' && G.mode === 'play' ? 'flex' : 'none'; [...S.wheel.children].forEach((c, i) => { const on = i === S.el; c.style.transform = on ? 'scale(1.18)' : 'scale(1)'; c.style.borderColor = on ? EL[i].col : 'rgba(255,255,255,.12)'; c.style.opacity = on ? '1' : '.55'; }); }
-  function slot(s) { if (s.id === 'attack') return { locked: false, active: Input.down('grab'), cd: 0 }; if (s.id === 'power') return { locked: false, active: Input.down('throw'), cd: clamp(Math.max(S.cd.slab || 0, S.cd.tornado || 0, S.cd.wave || 0) / 6, 0, 1) }; if (s.id === 'element') return { locked: false, active: false, cd: 0 }; if (s.id === 'avatar') return { locked: false, active: S.avatarT > 0, cd: 1 - Player.mind / Player.maxMind }; const cd = S.cd[s.id] || 0; return { locked: false, active: s.id === 'storm' && S.stormT > 0, cd: clamp(cd / (CD[s.id] || 1), 0, 1) }; }
-  function vitals() { $('lbl-mind').textContent = 'ESSENCE'; const e = cur(); $('lbl-ovl').textContent = S.avatarT > 0 ? 'AVATAR' : e.name; $('ovlbar').style.width = (S.avatarT > 0 ? S.avatarT / 25 * 100 : S.el === 2 && S.charge > 0 ? S.charge * 100 : 100) + '%'; $('ovlbar').style.background = e.col; $('ovlv').textContent = S.avatarT > 0 ? Math.ceil(S.avatarT) + ' s' : e.g; $('hoperow').classList.add('hidden'); }
-  const keysHtml = () => '<b>R</b> next element · <b>LMB</b> attack · <b>RMB</b> element power · <b>CTRL</b> element move<br>🔥 fireball / flamethrower / rocket jump · ❄ shards / frost beam / skate · ϟ chain / charged strike / blink<br>⬣ spikes / slab throw / boulder roll · 🌀 gust / tornado / fly · 💧 whip / tidal wave / jet<br><b>1</b> deep freeze · <b>2</b> tectonic clash · <b>3</b> earthquake · <b>4</b> storm · <b>U</b> avatar';
-  function reset() { for (const s of S.shots) scene.remove(s.m); S.shots = []; for (const F of S.fx) scene.remove(F.m); S.fx = []; for (const [, F] of S.frozen) scene.remove(F.m); S.frozen.clear(); for (const F of S.icecars) scene.remove(F.m); S.icecars = []; for (const T of S.tornados) scene.remove(T.m); S.tornados = []; for (const W of S.waves) scene.remove(W.m); S.waves = []; for (const W of S.walls) world.removeRigidBody(W.col.body); S.walls = []; S.zones = []; if (S.beam) { scene.remove(S.beam); S.beam = null; } S.avatarT = 0; S.stormT = 0; S.cd = {}; S.charge = 0; S.moveT = 0; S.blink = null; orbs(0); if (S.wheel) S.wheel.style.display = 'none'; }
-  return { S, EL, updatePlayer, update, slot, vitals, keysHtml, reset, deepFreeze, clash, quake, storm, attack, move, combo };
+  function slot(s) { if (s.id === 'form') return { locked: false, active: !!S.form, cd: 0 }; if (s.id === 'attack') return { locked: false, active: Input.down('grab'), cd: 0 }; if (s.id === 'power') return { locked: false, active: Input.down('throw'), cd: clamp(Math.max(S.cd.slab || 0, S.cd.tornado || 0, S.cd.wave || 0) / 6, 0, 1) }; if (s.id === 'element') return { locked: false, active: false, cd: 0 }; if (s.id === 'avatar') return { locked: false, active: S.avatarT > 0, cd: 1 - Player.mind / Player.maxMind }; const cd = S.cd[s.id] || 0; return { locked: false, active: s.id === 'storm' && S.stormT > 0, cd: clamp(cd / (CD[s.id] || 1), 0, 1) }; }
+  function vitals() { $('lbl-mind').textContent = 'ESSENCE'; const e = cur(); $('lbl-ovl').textContent = S.avatarT > 0 ? 'AVATAR' : S.form ? e.name + ' FORM' : e.name; $('ovlbar').style.width = (S.avatarT > 0 ? S.avatarT / 25 * 100 : S.el === 2 && S.charge > 0 ? S.charge * 100 : 100) + '%'; $('ovlbar').style.background = e.col; $('ovlv').textContent = S.avatarT > 0 ? Math.ceil(S.avatarT) + ' s' : e.g; $('hoperow').classList.add('hidden'); }
+  const keysHtml = () => '<b>G</b> elemental form (become the element) · <b>R</b> next element · <b>LMB</b> attack · <b>RMB</b> element power · <b>CTRL</b> element move<br>🔥 fireball / flamethrower / rocket jump · ❄ shards / frost beam / skate · ϟ chain / charged strike / blink<br>⬣ spikes / slab throw / boulder roll · 🌀 gust / tornado / fly · 💧 whip / tidal wave / jet<br><b>1</b> deep freeze · <b>2</b> tectonic clash · <b>3</b> earthquake · <b>4</b> storm · <b>U</b> avatar';
+  function reset() { for (const s of S.shots) scene.remove(s.m); S.shots = []; for (const F of S.fx) scene.remove(F.m); S.fx = []; for (const [, F] of S.frozen) scene.remove(F.m); S.frozen.clear(); for (const F of S.icecars) scene.remove(F.m); S.icecars = []; for (const T of S.tornados) scene.remove(T.m); S.tornados = []; for (const W of S.waves) scene.remove(W.m); S.waves = []; for (const W of S.walls) world.removeRigidBody(W.col.body); S.walls = []; S.zones = []; if (S.beam) { scene.remove(S.beam); S.beam = null; } S.avatarT = 0; S.stormT = 0; S.cd = {}; S.charge = 0; S.moveT = 0; S.blink = null; orbs(0); cleanLook(); if (S.wheel) S.wheel.style.display = 'none'; }
+  return { S, EL, updatePlayer, update, slot, vitals, keysHtml, reset, setForm, formArmour, deepFreeze, clash, quake, storm, attack, move, combo };
 })();
 
 // §TURF -----------------------------------------------------------------------------------------
