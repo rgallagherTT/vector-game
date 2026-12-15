@@ -14677,7 +14677,8 @@ const Collapse = (() => {
     let lean = toward ? V3(toward.x - c.x, 0, toward.z - c.z) : V3(frnd(-1, 1), 0, frnd(-1, 1)); if (lean.lengthSq() < 0.01) lean.set(1, 0, 0); lean.normalize();
     for (const pane of City.glassPanes) if (pane.alive && pane.center.x > b.x0 - 1.5 && pane.center.x < b.x1 + 1.5 && pane.center.z > b.z0 - 1.5 && pane.center.z < b.z1 + 1.5) Destruction.shatter(pane, c.clone().setY(pane.center.y), 7);
     clearColliders(b); const H = Math.min(b.h, 220);
-    L.push({ b, c, lean, h: H, sel: grab(b), t: 0, T: 2.4 + H / 70, ice: !!opts.ice, dustT: 0, boom: false });
+    const sel = grab(b); b._verts = sel.reduce((n, x) => n + x.idx.length, 0);
+    L.push({ b, c, lean, h: H, sel, t: 0, T: 2.4 + H / 70, ice: !!opts.ice, dustT: 0, boom: false });
     Shake.add(0.7); Audio.explosion && Audio.explosion(c.clone().setY(3), 1.2); Audio.thud && Audio.thud(c, 2);
     Hud.banner(opts.ice ? 'SHATTERED' : 'BUILDING DOWN', opts.ice ? 'THE ICE GIVES WAY' : 'THE CITY WILL REMEMBER THAT'); Heat.chaos && Heat.chaos(CONFIG.heatGain.breach * 6, c);
     return true; }
