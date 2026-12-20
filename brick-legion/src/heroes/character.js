@@ -59,7 +59,7 @@ export class Character {
     const c = this.ctrl, r = this.rig;
     // timers
     for (const k in this.cds) if (this.cds[k] > 0) this.cds[k] -= dt;
-    this.trav.cd -= dt; this.hurtT -= dt; this.invuln -= dt; this.stun -= dt; this.freeze -= dt; this.rootT -= dt; this.combatT -= dt; this.actLock -= dt; this.comboT -= dt;
+    this.trav.cd -= dt; this.dodgeCd = (this.dodgeCd || 0) - dt; this.hurtT -= dt; this.invuln -= dt; this.stun -= dt; this.freeze -= dt; this.rootT -= dt; this.combatT -= dt; this.actLock -= dt; this.comboT -= dt;
     if (this.cloak > 0) { this.cloak -= dt; if (this.cloak <= 0) emit('uncloak', this); }
     if (this.phaseT > 0) this.phaseT -= dt; this.phased = this.phaseT > 0;
     if (this.rune > 0) this.rune -= dt; if (this.rallyT > 0) this.rallyT -= dt; if (this.berserkT > 0) this.berserkT -= dt; if (this.focusT > 0) this.focusT -= dt; if (this.chickenT > 0) this.chickenT -= dt;
@@ -154,12 +154,22 @@ export class Character {
       if (this.actLock <= 0.05 || (this.comboT > 0 && this.actLock < 0.12)) this.lightAttack();
       else this._lightBuf = 0.2;
     } else if (this._lightBuf > 0) { this._lightBuf -= dt; if (this.actLock <= 0.04) { this._lightBuf = 0; this.lightAttack(); } }
+    if (c.pressed.dodge && (this.dodgeCd || 0) <= 0 && !this.fly && this.team === 'hero') this.dodge();
     if (c.pressed.heavy && this.actLock <= 0 && !this.fly) this.heavyAttack();
     if (c.pressed.heavy && this.fly && this.actLock <= 0) this.heavyAttack();
     if (c.pressed.p1 && this.actLock <= 0.1) usePower(this, 'p1');
     if (c.pressed.p2 && this.actLock <= 0.1) usePower(this, 'p2');
     if (c.pressed.trav) usePower(this, 'trav');
     if (this.def.trav && this.def.trav.type === 'climb' && c.down.trav) this.climbWant = true;
+  }
+  // dodge roll: quick burst in the stick direction (or backwards), brief invulnerability, cancels attack recovery
+  dodge() {
+    const c = this.ctrl; let dx = c.mx, dz = c.mz; if (Math.hypot(dx, dz) < 0.2) { const f = this.forward(); dx = -f.x; dz = -f.z; } const L = Math.hypot(dx, dz) || 1;
+    this.vel.x = dx / L * 17; this.vel.z = dz / L * 17; if (this.grounded) this.vel.y = 2.5; this.yaw = Math.atan2(dx, dz);
+    this.invuln = Math.max(this.invuln, 0.38); this.actLock = 0.22; this.dodgeCd = 0.55; this.setAct('spin', 0.3, 0.22); this.rig.squash = -0.3;
+    dust(this.pos, 8); audio.whoosh(0.35, 1.8); ring(this.pos, 0xffffff, 1.4, 0.25);
+    // perfect dodge: an enemy mid-swing right next to you gets staggered and slowed time rewards you
+    for (const e of G.chars) if (e.team === 'enemy' && !e.dead && (e.windup > 0 || e.charging > 0) && e.pos.distanceTo(this.pos) < 4.5) { e.windup = 0; if (!e.def.boss) e.stun = Math.max(e.stun, 1.2); sparks(e.pos.clone().add(V3(0, 1.5, 0)), 0x9fe6ff, 14, 5); hitstop(120); emit('toast', { text: 'Perfect dodge!' }); audio.ui('ok'); break; }
   }
   lightAttack() {
     const L = this.def.light || { dmg: 1 }; const fast = L.fast || this.berserkT > 0;
@@ -216,6 +226,8 @@ export class Character {
   fellOut() {
     if (this.dead) return;
     if (this.versus) { emit('ringOut', this); this.hp = 0; this.die(this.lastHitBy, V3(0, 1, 0)); return; }
+    // bosses never fall out of the fight: they climb back up onto the middle of the arena
+    if (this.def.boss) { this.pos.set(0, 2, 0); this.vel.set(0, 0, 0); this.charging = 0; this.stun = 1.5; flash(this.pos.clone().add(V3(0, 3, 0)), 0xffffff, 4, 0.3); dust(this.pos, 20); audio.boom(0.8); addShake(0.5); return; }
     if (this.team !== 'hero') { this.dead = true; this.gone = true; emit('enemyDefeated', { c: this, by: null }); return; }
     this.hp -= 1; emit('heroFell', this); this.pos.copy(this.safePos); this.pos.y += 0.5; this.vel.set(0, 0, 0); this.invuln = 1; this.fly = false; this.rig.squash = -0.5; audio.hurt();
     if (this.hp <= 0) this.die(null, V3(0, 1, 0));

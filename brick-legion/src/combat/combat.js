@@ -26,7 +26,7 @@ export function damage(t, amount, from, o = {}) {
   if (t.armor && !t.armor(o, from)) { sparks(hp, 0xffffff, 8, 5); audio.clack(2, 0.5); t.rig.squash = 0.08; return false; }
   if (t.rune > 0) { sparks(hp, 0x5fff9a, 10, 5); audio.blast(1.4); return false; }
   let dmg = amount * (from && from.dmgMul ? from.dmgMul : 1);
-  if (G.mode === 'versus') dmg *= G.dmgScale; if (t.dense) dmg *= 0.5;
+  if (G.mode === 'versus') dmg *= G.dmgScale; if (t.dense) dmg *= 0.5; if (t.vuln > 0) { dmg *= 2; sparks(hp, 0xffe14b, 10, 7); }
   if (t.def.id === 'prowl' || t.store !== undefined) t.store = Math.min(20, (t.store || 0) + dmg);
   t.hp -= dmg; t.hurtT = 0.35; t.lastHitBy = from; t.combatT = 4;
   if (from) { from.combatT = 4; if (from.isPlayer || from.owner?.isPlayer) emit('hitLanded', { from, t, dmg }); }

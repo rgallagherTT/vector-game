@@ -2,21 +2,21 @@
 // Same action names everywhere so heroes, AI and versus fighters all read one shape of "ctrl".
 import { G } from './core.js';
 
-export const ACTIONS = ['jump', 'light', 'heavy', 'p1', 'p2', 'trav', 'interact', 'swapL', 'swapR', 'team', 'pause'];
+export const ACTIONS = ['jump', 'light', 'heavy', 'p1', 'p2', 'trav', 'interact', 'swapL', 'swapR', 'team', 'pause', 'dodge'];
 const KEYMAP = [
   { // P1: WASD
     move: { up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'] },
     jump: ['Space'], light: ['KeyJ'], heavy: ['KeyK'], p1: ['KeyU'], p2: ['KeyI'], trav: ['ShiftLeft', 'KeyL'],
-    interact: ['KeyF'], swapL: ['KeyQ'], swapR: ['KeyE'], team: ['KeyT'], pause: ['Escape'],
+    interact: ['KeyF'], swapL: ['KeyQ'], swapR: ['KeyE'], team: ['KeyT'], pause: ['Escape'], dodge: ['KeyC'],
   },
   { // P2: arrows + numpad (with a laptop fallback on the right-hand keys)
     move: { up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'] },
     jump: ['Numpad0', 'Slash'], light: ['Numpad1', 'Period'], heavy: ['Numpad2', 'Comma'], p1: ['Numpad4', 'Semicolon'], p2: ['Numpad5', 'Quote'],
-    trav: ['Numpad3', 'ShiftRight'], interact: ['Numpad6', 'BracketRight'], swapL: ['Numpad7'], swapR: ['Numpad9', 'BracketLeft'], team: ['Numpad8', 'Backslash'], pause: ['NumpadAdd'],
+    trav: ['Numpad3', 'ShiftRight'], interact: ['Numpad6', 'BracketRight'], swapL: ['Numpad7'], swapR: ['Numpad9', 'BracketLeft'], team: ['Numpad8', 'Backslash'], pause: ['NumpadAdd'], dodge: ['NumpadDecimal', 'Equal'],
   },
 ];
 // standard gamepad: A jump, X light (hold = build/interact), B heavy, Y swap, LB/RB powers, LT traversal, RT team-up
-const PAD = { jump: [0], light: [2], heavy: [1], swapR: [3, 15], swapL: [14], p1: [4], p2: [5], trav: [6], team: [7], pause: [9], interact: [2] };
+const PAD = { jump: [0], light: [2], heavy: [1], swapR: [3, 15], swapL: [14], p1: [4], p2: [5], trav: [6], team: [7], pause: [9], interact: [2], dodge: [11] };
 
 const keys = new Set(), keysPrev = new Set(), edge = new Set();
 const mouse = { b: [false, false, false], bp: [false, false, false], dx: 0, dy: 0 };

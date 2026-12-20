@@ -7,7 +7,7 @@
 // dropped by the arena gates listed in gen.gates.
 import { THREE, G, V3, emit, on } from '../engine/core.js';
 import { block, prop, buildable, piece, kitRoot, kitFinalize, minikit } from '../world/kit.js';
-import { gate } from '../world/gates.js';
+import { gate, gates } from '../world/gates.js';
 import { GATES, TAGS } from '../data/tags.js';
 import { THEMES } from '../data/themes.js';
 import { heroById } from '../data/heroes.js';
@@ -124,12 +124,12 @@ function levelScript(def, T) {
         { type: 'reach', pos: V3(0, 0, -8), r: 6, text: 'Move out' },
         { type: 'defeat', text: 'Stop the Unmade Troopers', enter: (r) => { r.objective.group = r.wave(['trooper', n(3 + D / 3)], V3(0, 0, -12), 4); } },
         { type: 'build', pile: r.bridge, text: 'Build a bridge across the gap (hold F / X on the brick pile)', pos: r.bridge.pos },
-        { type: 'defeat', text: 'Fight through!', enter: (r) => { r.objective.group = [...r.wave(['trooper', n(2 + D / 2)], V3(0, 0, -36), 4), ...r.wave(['drone', n(1 + D / 3)], V3(0, 2.5, -40), 5)]; } },
+        { type: 'defeat', text: 'Fight through!', enter: (r) => { r.objective.group = [...r.wave(['trooper', n(2 + D / 2)], V3(0, 0, -36), 4), ...r.wave(['drone', n(1 + D / 3)], V3(0, 2.5, -40), 5), ...r.wave(['bomber', D >= 2 ? 1 : 0], V3(0, 0, -45), 2)]; } },
         doorObj(r.doors[0]),
         { type: 'reach', pos: V3(0, 0, -81), r: 5, ry: 3, text: 'Hop across the floating stones' },
-        { type: 'defeat', text: D > 2 ? 'A Shield Brute! Hit it from behind' : 'Clear the way', enter: (r) => { r.objective.group = [...r.wave(['brute', D > 2 ? 1 : 0, 'trooper', n(2 + D / 2)], V3(0, 0, -90), 5), ...r.wave(['sniper', 1], V3(4, 0, -100), 1)]; } },
+        { type: 'defeat', text: D > 2 ? 'A Shield Brute! Hit it from behind' : 'Clear the way', enter: (r) => { r.objective.group = [...r.wave(['brute', D > 2 ? 1 : 0, 'trooper', n(2 + D / 2)], V3(0, 0, -90), 5), ...r.wave(['sniper', 1], V3(4, 0, -100), 1), ...r.wave(['charger', D >= 3 ? 1 : 0], V3(0, 0, -96), 2)]; } },
         doorObj(r.doors[1]),
-        { type: 'defeat', text: 'Clear the arena', enter: (r) => { r.objective.group = [...r.wave(['brute', 1 + (D > 4 ? 1 : 0), 'trooper', n(3 + D / 2)], V3(0, 0, -122), 6), ...r.wave(['drone', n(1 + D / 3)], V3(0, 3, -126), 6), ...r.wave(['sniper', D > 2 ? 1 : 0], V3(-4, 0, -134), 1)]; } },
+        { type: 'defeat', text: 'Clear the arena', enter: (r) => { r.objective.group = [...r.wave(['brute', 1 + (D > 4 ? 1 : 0), 'trooper', n(3 + D / 2)], V3(0, 0, -122), 6), ...r.wave(['drone', n(1 + D / 3)], V3(0, 3, -126), 6), ...r.wave(['sniper', D > 2 ? 1 : 0], V3(-4, 0, -134), 1), ...r.wave(['bomber', 1, 'charger', D >= 4 ? 1 : 0], V3(0, 0, -132), 3)]; } },
       ];
       if (r.doors[2]) list.push(doorObj(r.doors[2]));
       list.push({ type: 'reach', pos: V3(0, 0, -147), r: 4, text: 'Reach the Keystone trail' });
@@ -182,7 +182,13 @@ function bossScript(def, T) {
               if (++used >= 2) { B.dropShield(9); used = 0; setTimeout(() => pair.forEach(reset), 10000); } else emit('toast', { text: 'One more!' }); } })); }
         }
       }));
-      return [{ type: 'check', check: () => B.dead, text: `Defeat ${name}`, tick: () => emit('bossbar', { name, hp: Math.max(0, B.hp), max: B.maxHp, phase: B.bossPhase }) }];
+      let stall = 0;
+      return [{ type: 'check', check: () => B.dead, text: `Defeat ${name}`, tick: (r, dt) => { emit('bossbar', { name, hp: Math.max(0, B.hp), max: B.maxHp, phase: B.bossPhase });
+        const o = r.objective; const shielded = B.armor && B.bossPhase > 1 && !(B.shieldDown > 0);
+        if (shielded) { const p = G.players[0]?.char; const near = p && gates.filter(gt => !gt.open && gt.mode === 'hold').sort((a, b) => a.pos.distanceToSquared(p.pos) - b.pos.distanceToSquared(p.pos))[0];
+          o.pos = near ? near.pos : null; o.text = near ? `Shield up! ${B.bossPhase === 3 ? 'Use BOTH gates' : 'Use a gate'}: ${gateText(near.type, ids)}` : `Defeat ${name}`;
+          stall += dt; if (stall > 22) { stall = 0; B.dropShield(5); emit('toast', { text: `${name}'s shield flickers!`, sub: 'Hit it now!' }); } }
+        else { stall = 0; o.pos = null; o.text = B.vuln > 0 ? `${name} is dizzy: hit it!` : `Defeat ${name}`; } } }];
     },
     outro(r) {
       emit('bossbar', null); spawnPips(V3(0, 1, -7), 20000 + (g.diff || 1) * 3000, 8);

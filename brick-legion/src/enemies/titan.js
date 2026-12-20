@@ -31,6 +31,9 @@ export function titanThink(c, dt) {
   c.dome.visible = !c.dead && c.bossPhase > 1 && !(c.shieldDown > 0);
   if (c.dome.visible) { c.dome.material.opacity = 0.16 + Math.sin(G.time * 6) * 0.06; c.dome.rotation.y += dt; }
   if (c.dead) return;
+  if (c.vuln > 0) { c.vuln -= dt; if (Math.random() < dt * 12) sparks(c.pos.clone().add(V3(Math.cos(G.time * 6) * 1.2, c.height + 0.3, Math.sin(G.time * 6) * 1.2)), 0xffe14b, 1, 0.5, { g: 0 }); }
+  // keep the titan on the arena
+  if (Math.hypot(c.pos.x, c.pos.z) > 13.5 && !(c.charging > 0)) { const L = Math.hypot(c.pos.x, c.pos.z); c.vel.x -= c.pos.x / L * dt * 30; c.vel.z -= c.pos.z / L * dt * 30; }
   if (c.shieldDown > 0) { c.shieldDown -= dt; if (c.shieldDown <= 0) { ring(c.pos, d.fx, 6, 0.4); audio.charge(0.4); c.hooks.shieldUp && c.hooks.shieldUp(c); } }
   // phase transitions (checked even while stunned, so a stun-lock can't skip a phase)
   const ph = c.hp <= c.maxHp / 3 ? 3 : c.hp <= c.maxHp * 2 / 3 ? 2 : 1;
@@ -95,5 +98,5 @@ function chargeTick(c, dt) {
   c.speed = 15; k.mx = Math.sin(c.chargeYaw); k.mz = Math.cos(c.chargeYaw); c.yaw = c.chargeYaw; c.actLock = 0.05;
   if (Math.random() < 0.6) dust(c.pos, 3);
   for (const h of heroesNear(c.pos, c.radius + 1.4, 3)) { if (c.chargeHit.has(h)) continue; c.chargeHit.add(h); damage(h, 1, c, { knock: 16, lift: 6, heavy: true, color: c.def.fx }); addShake(0.4); hitstop(50); }
-  c.charging -= dt; if (c.charging <= 0 || Math.hypot(c.pos.x, c.pos.z) > 17) { c.charging = 0; c.speed = c.def.speed; c.busy = 0.8; ring(c.pos, c.def.fx, 4, 0.4); audio.boom(0.7); }
+  c.charging -= dt; if (c.charging <= 0 || (c.chargeT > 0.9 && Math.hypot(c.pos.x, c.pos.z) > 12.5) || c.wallHit) { c.charging = 0; c.speed = c.def.speed; c.vel.x *= 0.2; c.vel.z *= 0.2; c.busy = 0; c.stun = 1.8; c.vuln = 2.2; ring(c.pos, c.def.fx, 4, 0.4); audio.boom(0.7); emit('toast', { text: 'Dizzy! Double damage!' }); }
 }

@@ -1,5 +1,6 @@
 // Story level runner: fixed squad (or any squad in Free Play), objectives, cutscenes, mini-kits, True Hero, results.
 import { THREE, G, V3, rnd, emit, on } from '../engine/core.js';
+import { ring } from '../engine/fx.js';
 import { Runner } from './runner.js';
 import { minikit, goldBrick } from '../world/kit.js';
 import { spawnEnemy } from '../enemies/ai.js';
@@ -27,7 +28,9 @@ export class Story extends Runner {
   // helpers for scripts
   hero(i) { return this.squad.members[i] || this.squad.members[0]; }
   heroWith(id) { return this.squad.members.find(m => m.def.id === id) || this.squad.members[0]; }
-  wave(list, center, spread = 6, o = {}) { const g = []; for (let i = 0; i < list.length; i += 2) for (let n = 0; n < list[i + 1]; n++) { const e = spawnEnemy(list[i], center.clone().add(V3(rnd(-spread, spread), list[i] === 'drone' ? 0 : 0, rnd(-spread, spread))), o); this.enemies.push(e); g.push(e); } return g; }
+  wave(list, center, spread = 6, o = {}) { const g = []; let k = 0; for (let i = 0; i < list.length; i += 2) for (let n = 0; n < list[i + 1]; n++) { const p = center.clone().add(V3(rnd(-spread, spread), 0, rnd(-spread, spread)));
+      const e = spawnEnemy(list[i], p, o); this.enemies.push(e); g.push(e);
+      if (!e.fly && !o.noDrop) { e.pos.y += 9 + k * 1.5; e.rig.root.position.copy(e.pos); e.stun = 0.9 + k * 0.15; ring(p, 0xc04aff, 1.4, 0.8 + k * 0.15, 1.3); k++; } } return g; }
   mk(i, x, y, z) { minikit(x, y, z, i); }
   update(dt) {
     this.updateWorld(dt); this.updateObjectives(dt);

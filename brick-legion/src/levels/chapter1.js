@@ -201,7 +201,13 @@ export const SCRIPTS = {
         if (phase === 3) { emit('toast', { text: 'Phase 3: Armour!', big: true, sub: 'Pull both orange handles (MAULER)' }); R.pillars.forEach((p, i) => setTimeout(() => p.remove(true), i * 300)); R.tiles.slice(6, 12).forEach((t, i) => setTimeout(() => t.remove(true), i * 200));
           let pulls = 0; for (const s of [-1, 1]) gate('handle', s * 9, 0, 9, { hold: 0.7, onOpen: () => { bolt(V3(s * 9, 1.2, 9), R.boss.pos.clone().add(V3(0, 5, 0)), 0xff7a1a, 0.5); if (++pulls >= 2) R.boss.ripPlate(); else emit('toast', { text: 'One more handle!' }); } }); }
       }));
-      return [{ type: 'check', check: () => R.boss.dead, text: 'Defeat GEARJAW', tick: (r) => emit('bossbar', { name: 'GEARJAW', hp: Math.max(0, R.boss.hp), max: R.boss.maxHp, phase: R.boss.bossPhase }) }]; },
+      let stall = 0;
+      return [{ type: 'check', check: () => R.boss.dead, text: 'Defeat GEARJAW', tick: (r, dt) => { const B = R.boss; emit('bossbar', { name: 'GEARJAW', hp: Math.max(0, B.hp), max: B.maxHp, phase: B.bossPhase });
+        const o = r.objective; const locked = (B.bossPhase === 2 && !(B.shieldDown > 0)) || (B.bossPhase === 3 && !B.plateOff);
+        if (locked) { const p = G.players[0]?.char; const near = p && gates.filter(g => !g.open && (g.type === 'electric' || g.type === 'handle')).sort((a, b) => a.pos.distanceToSquared(p.pos) - b.pos.distanceToSquared(p.pos))[0];
+          o.pos = near ? near.pos : null; o.text = B.bossPhase === 2 ? 'Shield up! Zap an electric panel (TEMPEST / ARCLIGHT)' : 'Armoured! Pull BOTH orange handles (MAULER)';
+          stall += dt; if (stall > 25) { stall = 0; if (B.bossPhase === 2) B.dropShield(); else B.ripPlate(); } }
+        else { stall = 0; o.pos = null; o.text = B.bossPhase === 1 ? 'Defeat GEARJAW: hit its glowing knees' : 'Defeat GEARJAW'; } } }]; },
     outro(r) { emit('bossbar', null); const a = r.heroWith('arclight'), t = r.heroWith('tempest'), m = r.heroWith('mauler'); const u = villain(V3(0, 0, -14), 0);
       spawnPips(V3(0, 1, -8), 20000, 8);
       return [{ who: a, text: 'The first Keystone Brick! Got it!', anim: 'cheer' }, { who: u, text: 'Fine. Keep it. There are FIVE more, and I am VERY patient.', anim: 'cast' }, { who: t, text: 'And we are very... persistent!', anim: 'pose' }, { who: m, text: 'MAULER WANTS SNACK.', anim: 'cheer' }]; },

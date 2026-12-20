@@ -12,6 +12,10 @@ export const ENEMIES = {
     colors: { a: 0x6a6a72, b: 0x3a3a40, c: 0xff7a1a } },
   unmaker: { name: 'THE UNMAKER', shape: 'figure', ai: 'none', hp: 999, speed: 0, pips: 0,
     colors: { a: 0x2a1a3a, b: 0x111018, c: 0xc04aff, skin: 0xd0c8e0, hands: 0x111018 }, face: 'villain', emblem: 'hex', acc: [{ k: 'hood', c: 0x111018 }, { k: 'cape', c: 0x2a1a3a }, { k: 'crown', c: 0xc04aff, glow: 1.5 }] },
+  bomber: { name: 'Brick Bomber', shape: 'figure', ai: 'bomber', hp: 2, speed: 3.4, dmg: 1, pips: 110,
+    colors: { a: 0x6a3a2a, b: 0x2a2020, c: 0xff7a1a, skin: 0x8a8aa0, hands: 0x2a2020 }, face: 'villain', emblem: 'circle', acc: [{ k: 'goggles', c: 0xff7a1a }, { k: 'backpack', c: 0xd23b3b }] },
+  charger: { name: 'Rammer', shape: 'figure', ai: 'charger', hp: 4, speed: 3.6, dmg: 1, pips: 140, body: 'big',
+    colors: { a: 0x7a5a2a, b: 0x2a2218, c: 0xffd060, skin: 0x8a8aa0, hands: 0x2a2218 }, face: 'villain', emblem: false, acc: [{ k: 'horns', c: 0xe8e0c0 }, { k: 'helmet', c: 0x2a2218 }] },
   // Chapter 2-6 titans: giant heroic-proportion figures driven by enemies/titan.js. moves = attack pool, fx = attack colour.
   frostbyte: { name: 'FROSTBYTE', shape: 'figure', ai: 'titan', hp: 36, speed: 3, dmg: 1, pips: 8000, boss: true, body: 'big', scale: 2, heroic: true, fx: 0x8ff0ff, freeze: true, moves: ['slam', 'volley', 'charge'],
     colors: { a: 0x9fd8f0, b: 0x2a4a6a, c: 0x6ff0ff, skin: 0xdff4ff, hands: 0x2a4a6a }, face: 'villain', faceX: { visor: '#6ff0ff' }, emblem: 'diamond', acc: [{ k: 'crystals', c: 0x9fe6ff }, { k: 'spikes', c: 0xdff4ff }, { k: 'gauntlets', c: 0x2a4a6a }] },

@@ -36,6 +36,8 @@ export function spawnEnemy(type, pos, o = {}) {
 function targetFor(c) {
   let best = null, bd = c.aggro; for (const h of G.chars) { if (h.team !== 'hero' || h.dead || h.cloak > 0) continue; const d = h.pos.distanceTo(c.pos); if (d < bd) { bd = d; best = h; } } return best;
 }
+// attack tokens: only 2 minions may wind up on the same hero at once; the rest circle and wait their turn
+const attackers = (t) => { let n = 0; for (const e of G.chars) if (e.team === 'enemy' && !e.dead && e.foe === t && (e.windup > 0 || e.charging > 0)) n++; return n; };
 const moveTo = (c, tx, tz, s = 1) => { const dx = tx - c.pos.x, dz = tz - c.pos.z, L = Math.hypot(dx, dz) || 1; c.ctrl.mx = dx / L * s; c.ctrl.mz = dz / L * s; return L; };
 
 export function enemyThink(c, dt) {
@@ -44,11 +46,31 @@ export function enemyThink(c, dt) {
   c.atkT -= dt; const t = targetFor(c);
   switch (c.brain) {
     case 'melee': case 'brute': {
+      c.foe = t;
+      if (c.brain === 'melee' && c.windup > 0 && c.hurtT > 0.2) { c.windup = 0; c.atkT = rnd(0.7, 1.1); k.mx = k.mz = 0; return; } // hit = stagger (brutes shrug it off)
       if (!t) { const L = moveTo(c, c.home.x, c.home.z, 0.4); if (L < 1) { k.mx = k.mz = 0; } return; }
       const d = flatDist(c.pos, t.pos); const reach = c.def.body === 'big' ? 2.6 : 1.7;
       if (c.windup > 0) { c.windup -= dt; k.mx = k.mz = 0; if (c.windup <= 0) { const f = c.forward(); const p = V3(c.pos.x + f.x * reach * 0.8, c.pos.y + 1, c.pos.z + f.z * reach * 0.8); hitSphere(p, 1.3, c.def.dmg || 1, c, { knock: c.brain === 'brute' ? 9 : 5, props: false, color: 0xc04aff }); audio.whoosh(0.15, 0.8); } return; }
       if (d > reach) { moveTo(c, t.pos.x, t.pos.z, c.brain === 'brute' ? 0.7 : 1); if (c.brain === 'brute') { const ty = Math.atan2(t.pos.x - c.pos.x, t.pos.z - c.pos.z); c.yaw += angDiff(c.yaw, ty) * Math.min(1, dt * 2.2); c.actLock = 0.05; } }
-      else { const ty = Math.atan2(t.pos.x - c.pos.x, t.pos.z - c.pos.z); c.yaw += angDiff(c.yaw, ty) * Math.min(1, dt * (c.brain === 'brute' ? 2 : 8)); if (c.atkT <= 0) { c.windup = c.brain === 'brute' ? 0.55 : 0.4; c.atkT = rnd(1.1, 1.8); c.setAct(c.brain === 'brute' ? 'heavy' : 'jab3', c.windup + 0.2, c.windup + 0.2); sparks(c.handPos(), 0xc04aff, 4, 1, { g: 0 }); } }
+      else { const ty = Math.atan2(t.pos.x - c.pos.x, t.pos.z - c.pos.z); c.yaw += angDiff(c.yaw, ty) * Math.min(1, dt * (c.brain === 'brute' ? 2 : 8)); if (c.atkT <= 0 && attackers(t) >= 2) { const a = Math.atan2(c.pos.z - t.pos.z, c.pos.x - t.pos.x) + dt * 1.2; moveTo(c, t.pos.x + Math.cos(a) * 3.4, t.pos.z + Math.sin(a) * 3.4, 0.5); c.atkT = 0.3; } else if (c.atkT <= 0) { ring(c.pos, 0xff3a2a, c.brain === 'brute' ? 2.6 : 1.6, 0.5, 1.2); c.windup = c.brain === 'brute' ? 0.55 : 0.4; c.atkT = rnd(1.1, 1.8); c.setAct(c.brain === 'brute' ? 'heavy' : 'jab3', c.windup + 0.2, c.windup + 0.2); sparks(c.handPos(), 0xc04aff, 4, 1, { g: 0 }); } }
+      break;
+    }
+    case 'bomber': { // lobs a TNT brick at where you are standing; the red circle is your warning
+      if (!t) return; const d = flatDist(c.pos, t.pos); c.yaw += angDiff(c.yaw, Math.atan2(t.pos.x - c.pos.x, t.pos.z - c.pos.z)) * Math.min(1, dt * 5);
+      if (d < 7) moveTo(c, c.pos.x * 2 - t.pos.x, c.pos.z * 2 - t.pos.z, 0.8); else if (d > 15) moveTo(c, t.pos.x, t.pos.z, 0.7);
+      if (c.atkT <= 0 && d < 18) { c.atkT = rnd(2.6, 3.6); c.setAct('throw', 0.6, 0.5); const tgt = t.pos.clone(); ring(tgt, 0xff3a2a, 2.8, 1.1, 1.4);
+        const from = c.pos.clone().add(V3(0, 2, 0)); fireProj(c, { kind: 'junk', pos: from, dir: tgt.clone().sub(from).add(V3(0, d * 0.55, 0)), speed: Math.max(9, d * 1.05), gravity: 18, dmg: 1, explode: 2.6, size: 0.4, knock: 9, life: 2.5 }); audio.whoosh(0.3, 0.9); }
+      break;
+    }
+    case 'charger': { // lowers its horns, flashes, then rams in a straight line. Dodge sideways and it gets dizzy
+      if (!t) return; c.foe = t; const d = flatDist(c.pos, t.pos);
+      if (c.charging > 0) { c.charging -= dt; c.speed = 15; const f = c.forward(); k.mx = f.x; k.mz = f.z; c.actLock = 0.05; if (Math.random() < 0.5) sparks(c.pos.clone().add(V3(0, 0.3, 0)), 0xffd060, 1, 2);
+        if (!c.rammed && t.pos.distanceTo(c.pos) < 1.6) { c.rammed = true; damage(t, 1, c, { knock: 14, lift: 6, heavy: true, color: 0xff7a1a }); }
+        if (c.charging <= 0 || c.wallHit) { c.charging = 0; c.speed = c.def.speed; c.stun = c.wallHit ? 2.2 : 1.3; ring(c.pos, 0xffd060, 1.6, 0.4); if (c.wallHit) { audio.boom(0.6); sparks(c.pos.clone().add(V3(0, 1.8, 0)), 0xffffff, 12, 4); } } return; }
+      if (c.windup > 0) { c.windup -= dt; k.mx = k.mz = 0; if (c.windup <= 0) { c.charging = 1.0; c.rammed = false; audio.whoosh(0.6, 0.7); } return; }
+      const ty = Math.atan2(t.pos.x - c.pos.x, t.pos.z - c.pos.z); c.yaw += angDiff(c.yaw, ty) * Math.min(1, dt * 4);
+      if (d > 11) moveTo(c, t.pos.x, t.pos.z, 0.8); else if (d < 4) moveTo(c, c.pos.x * 2 - t.pos.x, c.pos.z * 2 - t.pos.z, 0.6);
+      if (c.atkT <= 0 && d < 13 && attackers(t) < 2) { c.windup = 0.75; c.atkT = rnd(3, 4); c.yaw = ty; c.setAct('pose', 0.8, 0.75); const f = c.forward(); for (let i = 1; i < 5; i++) ring(c.pos.clone().addScaledVector(f, i * 2.6), 0xff7a1a, 1.1, 0.75, 1.2); audio.charge(0.5); }
       break;
     }
     case 'sniper': {

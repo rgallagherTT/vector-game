@@ -1,5 +1,5 @@
 // Offline cache: network-first for game files so deploys show up immediately.
-const V = 'brick-legion-v2';
+const V = 'brick-legion-v3';
 self.addEventListener('install', e => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
