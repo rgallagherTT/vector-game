@@ -12,7 +12,7 @@ import { brickTexture, plastic, chrome, goldM } from '../figures/materials.js';
 import * as audio from '../engine/audio.js';
 
 const root = { g: null };
-let statics = [], studs = [], props = [], recipeMeshes = new Map(), piles = [], dyn = [];
+let statics = [], towers = [], flats = [], studs = [], props = [], recipeMeshes = new Map(), piles = [], dyn = [];
 export const kit = { props, piles, dyn };
 
 export function kitBegin(scene) {
@@ -21,7 +21,7 @@ export function kitBegin(scene) {
 }
 export function kitClear() {
   if (root.g) { root.g.traverse(o => { if (o.geometry && !o.userData.shared) o.geometry.dispose(); }); root.g.parent && root.g.parent.remove(root.g); }
-  root.g = null; statics = []; studs = []; props.length = 0; piles.length = 0; dyn.length = 0; recipeMeshes = new Map(); pileMesh = null;
+  root.g = null; statics = []; towers = []; flats = []; studs = []; props.length = 0; piles.length = 0; dyn.length = 0; recipeMeshes = new Map(); pileMesh = null;
 }
 export const kitRoot = () => root.g;
 
@@ -66,6 +66,43 @@ export function building(x, z, w, d, h, color, opts = {}) {
   return h;
 }
 
+// ---------- cheap skyline towers: one box per building, windows come from a tiling texture ----------
+let towerTex;
+function towerTexture() {
+  if (towerTex) return towerTex;
+  const W = 256, c = document.createElement('canvas'); c.width = W; c.height = W; const x = c.getContext('2d');
+  x.fillStyle = '#f4f4f4'; x.fillRect(0, 0, W, W);
+  x.strokeStyle = 'rgba(0,0,0,0.10)'; x.lineWidth = 2; for (let y = 0; y < W; y += 16) { x.beginPath(); x.moveTo(0, y); x.lineTo(W, y); x.stroke(); for (let i = (y / 16) % 2 ? 0 : 16; i < W; i += 32) { x.beginPath(); x.moveTo(i, y); x.lineTo(i, y + 16); x.stroke(); } }
+  // 2 x 2 windows per tile (a tile = 8 m wide x 6 m tall = 2 floors); some lit warm, some cool
+  const tint = ['#9fd0f0', '#bfe4ff', '#ffe6a8', '#8fc0e6'];
+  for (let r = 0; r < 2; r++) for (let k = 0; k < 2; k++) { const wx = 20 + k * 128, wy = 30 + r * 128, ww = 88, wh = 72;
+    x.fillStyle = 'rgba(0,0,0,0.25)'; x.fillRect(wx - 6, wy - 6, ww + 12, wh + 14);
+    const g = x.createLinearGradient(wx, wy, wx + ww, wy + wh); g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, tint[(r * 2 + k) % 4]); g.addColorStop(1, '#6a9cc8'); x.fillStyle = g; x.fillRect(wx, wy, ww, wh);
+    x.fillStyle = 'rgba(255,255,255,0.85)'; x.fillRect(wx + ww / 2 - 3, wy, 6, wh); x.fillRect(wx, wy + wh / 2 - 3, ww, 6);
+    x.fillStyle = '#e8e8e8'; x.fillRect(wx - 8, wy + wh + 6, ww + 16, 8); }
+  towerTex = new THREE.CanvasTexture(c); towerTex.wrapS = towerTex.wrapT = THREE.RepeatWrapping; towerTex.colorSpace = THREE.SRGBColorSpace; towerTex.anisotropy = 8; return towerTex;
+}
+// a tall building as a single box (1 collider, 24 verts). Returns roof height.
+export function tower(x, z, w, d, h, color, opts = {}) {
+  const g = new THREE.BoxGeometry(w, h, d); const uv = g.attributes.uv;
+  const dims = [[d, h], [d, h], null, null, [w, h], [w, h]];
+  for (let f = 0; f < 6; f++) for (let v = 0; v < 4; v++) { const i = f * 4 + v; if (dims[f]) uv.setXY(i, uv.getX(i) * dims[f][0] / 8, uv.getY(i) * dims[f][1] / 6 + 0.02); else uv.setXY(i, 0.01, 0.01); }
+  const n = g.attributes.position.count, cc = new Float32Array(n * 3); _col.set(color); for (let i = 0; i < n; i++) { cc[i * 3] = _col.r; cc[i * 3 + 1] = _col.g; cc[i * 3 + 2] = _col.b; }
+  g.setAttribute('color', new THREE.BufferAttribute(cc, 3)); g.translate(x, h / 2, z); towers.push(g.toNonIndexed());
+  const trim = opts.trim ?? 0xf3ead8;
+  block(x, h, z, w + 0.4, 0.5, d + 0.4, trim, { studs: false });
+  if (opts.crown) { block(x, h + 0.5, z, w * 0.6, opts.crown, d * 0.6, color, { studs: false }); block(x, h + 0.5 + opts.crown, z, w * 0.6 + 0.3, 0.3, d * 0.6 + 0.3, trim, { studs: false }); }
+  if (opts.antenna) block(x, h + 0.5 + (opts.crown || 0), z, 0.3, opts.antenna, 0.3, 0xd23b3b, { solid: false, studs: false });
+  if (opts.tank) { block(x + w * 0.2, h + 0.5, z - d * 0.2, 2, 0.6, 2, 0x6a4a2a, { studs: false }); block(x + w * 0.2, h + 1.1, z - d * 0.2, 1.8, 2.2, 1.8, 0x9a6a3a, { studs: false }); }
+  return addBox(x - w / 2, 0, z - d / 2, x + w / 2, h, z + d / 2, { kind: 'static' }) && h;
+}
+// flat ground decal merged into one mesh (roads, lane dashes, sidewalks)
+export function flat(x, z, w, d, color, y = 0.02) {
+  const g = new THREE.PlaneGeometry(w, d); g.rotateX(-Math.PI / 2); g.translate(x, y, z);
+  const n = g.attributes.position.count, cc = new Float32Array(n * 3); _col.set(color); for (let i = 0; i < n; i++) { cc[i * 3] = _col.r; cc[i * 3 + 1] = _col.g; cc[i * 3 + 2] = _col.b; }
+  g.setAttribute('color', new THREE.BufferAttribute(cc, 3)); flats.push(g.toNonIndexed());
+}
+
 let groundMesh;
 export function ground(size, color = 0x6dbb4a, y = 0) {
   const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
@@ -82,6 +119,8 @@ export function patch(x, z, w, d, color, y = 0.01, opts = {}) {
 }
 
 export function kitFinalize() {
+  if (towers.length) { const g = mergeGeometries(towers); const m = new THREE.Mesh(g, new THREE.MeshPhysicalMaterial({ vertexColors: true, map: towerTexture(), roughness: 0.4, clearcoat: 0.5, clearcoatRoughness: 0.3 })); m.castShadow = m.receiveShadow = true; root.g.add(m); towers.forEach(t => t.dispose()); towers = []; }
+  if (flats.length) { const g = mergeGeometries(flats); const m = new THREE.Mesh(g, new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.55, clearcoat: 0.2 })); m.receiveShadow = true; root.g.add(m); flats.forEach(t => t.dispose()); flats = []; }
   if (statics.length) {
     const g = mergeGeometries(statics); const m = new THREE.Mesh(g, new THREE.MeshPhysicalMaterial({ vertexColors: true, map: brickTexture(), roughness: 0.38, clearcoat: 0.6, clearcoatRoughness: 0.25 }));
     m.castShadow = m.receiveShadow = true; root.g.add(m); statics.forEach(s => s.dispose()); statics = [];

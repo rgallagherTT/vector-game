@@ -1,7 +1,7 @@
 // DOM UI: title, HUD, prompts, toasts, speech bubbles, menus (story, versus + character select, shop,
 // Create-a-Hero, squad, settings, pause, results). Keyboard / gamepad / mouse / touch navigable.
 import { THREE, G, V3, on, emit, clamp } from '../engine/core.js';
-import { ui as NAV, touch } from '../engine/input.js';
+import { ui as NAV, touch, releaseLock, mouseLocked, requestLock, device } from '../engine/input.js';
 import { HEROES, FORMS, POWER_POOL, TRAVEL_POOL, heroById } from '../data/heroes.js';
 import { TAGS } from '../data/tags.js';
 import { CHAPTERS } from '../data/levels.js';
@@ -83,6 +83,7 @@ const CSS = `
 .bubble{position:absolute;transform:translate(-50%,-100%);max-width:min(360px,70vw);padding:10px 14px;font-size:calc(18px*var(--sub));font-weight:800;background:#fff;border:4px solid var(--ink);border-radius:18px;box-shadow:0 5px 0 var(--ink)}
 .bubble:after{content:'';position:absolute;left:24px;bottom:-16px;border:10px solid transparent;border-top:14px solid var(--ink)}
 .bubble b{display:block;font-size:13px;color:var(--red)}
+.mousechip{position:absolute;bottom:52px;right:14px;padding:4px 10px;font-size:13px;font-weight:800;opacity:.9}
 .cs-skip{position:absolute;bottom:14px;right:16px;padding:4px 10px;font-size:14px;font-weight:800}
 .arrow{position:absolute;width:0;height:0;border-left:14px solid transparent;border-right:14px solid transparent;border-bottom:26px solid var(--yel);filter:drop-shadow(0 3px 0 var(--ink));transform-origin:50% 60%}
 .vs{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;gap:12px}
@@ -128,8 +129,8 @@ export function initUI(h) {
   hud = document.createElement('div'); hud.id = 'hud'; root.appendChild(hud); layer = document.createElement('div'); root.appendChild(layer);
   hud.innerHTML = `<div class="lb t"></div><div class="lb b"></div><div class="hp"></div><div class="pips panel"><div class="n">0</div><div class="m"></div><div class="th" style="display:none"><i></i></div></div>
    <div class="obj panel" style="display:none"></div><div class="arrow" style="display:none"></div><div class="prompt panel" style="display:none"></div><div class="hint panel" style="display:none"></div>
-   <div class="timer panel" style="display:none"></div><div class="boss panel" style="display:none"></div><div class="meter"><i></i><b>TEAM-UP</b></div><div class="toasts"></div><div class="bubbles"></div><div class="vs" style="display:none"></div><div class="cs-skip panel" style="display:none">Enter / A: next</div>`;
-  H = { hp: $('.hp', hud), pips: $('.pips .n', hud), mult: $('.pips .m', hud), th: $('.pips .th', hud), obj: $('.obj', hud), arrow: $('.arrow', hud), prompt: $('.prompt', hud), hint: $('.hint', hud), timer: $('.timer', hud), boss: $('.boss', hud), meter: $('.meter', hud), toasts: $('.toasts', hud), bubbles: $('.bubbles', hud), vs: $('.vs', hud), lbt: $('.lb.t', hud), lbb: $('.lb.b', hud), skip: $('.cs-skip', hud) };
+   <div class="timer panel" style="display:none"></div><div class="boss panel" style="display:none"></div><div class="meter"><i></i><b>TEAM-UP</b></div><div class="toasts"></div><div class="bubbles"></div><div class="vs" style="display:none"></div><div class="cs-skip panel" style="display:none">Enter / A: next</div><div class="mousechip panel" style="display:none">🖱 Click to steer the camera with your mouse · Esc to release</div>`;
+  H = { hp: $('.hp', hud), pips: $('.pips .n', hud), mult: $('.pips .m', hud), th: $('.pips .th', hud), obj: $('.obj', hud), arrow: $('.arrow', hud), prompt: $('.prompt', hud), hint: $('.hint', hud), timer: $('.timer', hud), boss: $('.boss', hud), meter: $('.meter', hud), toasts: $('.toasts', hud), bubbles: $('.bubbles', hud), vs: $('.vs', hud), lbt: $('.lb.t', hud), lbb: $('.lb.b', hud), skip: $('.cs-skip', hud), mchip: $('.mousechip', hud) };
   root.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (!b || !screen) return; focus = +b.dataset.i; activate(); });
   root.addEventListener('mousemove', e => { const b = e.target.closest('[data-i]'); if (b && screen && +b.dataset.i !== focus) { focus = +b.dataset.i; paintFocus(); } });
   bindEvents(); applySettingsUI(); initTouch();
@@ -161,6 +162,7 @@ export function updateUI(dt) {
   hud.style.display = inGame && !(screen && screen !== 'pause') ? '' : 'none';
   if (screen) navMenu(); else if (inGame && NAV.pause) { show('pause'); audio.ui('back'); }
   if (!inGame) return;
+  H.mchip.style.display = !mouseLocked() && !touch.active && device() !== 'pad' && G.mode !== 'versus' && !G.level.cutscene ? '' : 'none';
   const versus = G.mode === 'versus';
   // letterbox
   const lb = Math.max(camState.letterbox, L.cutscene ? 1 : 0) * 9; H.lbt.style.height = H.lbb.style.height = lb + 'vh';
@@ -197,8 +199,8 @@ export function updateUI(dt) {
 // ---------- menus ----------
 let menuData = null, items = [];
 export const currentScreen = () => screen;
-export function show(name, data) { screen = name; menuData = data || {}; focus = 0; render(); G.paused = name !== 'title' && name !== null; }
-export function hide() { screen = null; layer.innerHTML = ''; G.paused = false; }
+export function show(name, data) { releaseLock(); screen = name; menuData = data || {}; focus = 0; render(); G.paused = name !== 'title' && name !== null; }
+export function hide() { screen = null; layer.innerHTML = ''; G.paused = false; if (G.level && G.mode !== 'title' && G.save.settings.touch !== 'on') requestLock(); }
 function btn(i, label, small = '', cls = '') { return `<button class="btn ${cls}" data-i="${i}">${label}${small ? `<small>${small}</small>` : ''}</button>`; }
 function render() {
   items = []; let html = '';
@@ -278,10 +280,11 @@ function render() {
       html = `<div class="scr"><div class="menu panel"><h2>Settings</h2>
         ${add(`Quality: ${s.quality}`, () => { s.quality = { low: 'med', med: 'high', high: 'low' }[s.quality]; handlers.quality(s.quality); writeSave(S); render(); }, 'Low / Med / High')}
         ${add(`Master volume: ${pct(s.vol.master)}`, () => { s.vol.master = step(s.vol.master); audio.setVolumes(s.vol); writeSave(S); render(); })}${add(`Music: ${pct(s.vol.music)}`, () => { s.vol.music = step(s.vol.music); audio.setVolumes(s.vol); writeSave(S); render(); })}${add(`Effects: ${pct(s.vol.sfx)}`, () => { s.vol.sfx = step(s.vol.sfx); audio.setVolumes(s.vol); writeSave(S); render(); })}
+        ${add(`Mouse sensitivity: ${Math.round((s.mouse || 1) * 100)}%`, () => { s.mouse = (s.mouse || 1) >= 2 ? 0.4 : +((s.mouse || 1) + 0.2).toFixed(1); writeSave(S); render(); })}${add(`Invert mouse Y: ${s.invertY ? 'on' : 'off'}`, () => { s.invertY = !s.invertY; writeSave(S); render(); })}
         ${add(`Screen shake: ${s.shake ? 'on' : 'off'}`, () => { s.shake = !s.shake; writeSave(S); render(); })}${add(`Subtitle size: ${Math.round(s.subs * 100)}%`, () => { s.subs = s.subs >= 1.5 ? 0.8 : +(s.subs + 0.1).toFixed(1); applySettingsUI(); writeSave(S); render(); })}
         ${add(`Colour-blind safe UI: ${s.cb ? 'on' : 'off'}`, () => { s.cb = !s.cb; applySettingsUI(); writeSave(S); render(); })}${add(`Tilt-shift: ${s.tilt ? 'on' : 'off'}`, () => { s.tilt = !s.tilt; handlers.tilt(s.tilt); writeSave(S); render(); })}
         ${add(`Touch controls: ${s.touch}`, () => { s.touch = { auto: 'on', on: 'off', off: 'auto' }[s.touch]; writeSave(S); initTouch(); render(); })}
-        <p style="font-size:13px"><b>Controls</b> · P1: WASD move, Space jump, J light, K heavy, U/I powers, L or Shift travel, F interact, Q/E swap, T team-up, right-drag camera, Esc pause.<br>P2: arrows, Numpad 0 jump, 1 light, 2 heavy, 4/5 powers, 3 travel, 6 interact, 7/9 swap, 8 team-up. Gamepads: A jump, X attack (hold to build), B heavy, LB/RB powers, LT travel, RT team-up, Y / d-pad swap.</p>
+        <p style="font-size:13px"><b>Controls</b> · P1: WASD move, Space jump, J light, K heavy, U/I powers, L or Shift travel, F interact, Q/E swap, T team-up, mouse steers the camera (click to capture), Esc pause.<br>P2: arrows, Numpad 0 jump, 1 light, 2 heavy, 4/5 powers, 3 travel, 6 interact, 7/9 swap, 8 team-up. Gamepads: A jump, X attack (hold to build), B heavy, LB/RB powers, LT travel, RT team-up, Y / d-pad swap.</p>
         ${add('Erase save data', () => { if (confirm('Erase all progress?')) { G.save = wipeSave(); handlers.toTitle(); hide(); } })}${add('Back', () => back())}</div></div>`; break;
     }
     case 'results': {

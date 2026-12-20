@@ -13,7 +13,7 @@ export const HEROES = [
 
   { id: 'bastion', name: 'BASTION', blurb: 'Super-soldier', body: 'normal', tags: ['SHIELD', 'STRENGTH'], strengthLite: true,
     colors: { a: 0x2f6b3a, b: 0xb07a3c, c: 0xe0b060, skin: 0xffd25a }, face: 'smile', emblem: 'chevron',
-    acc: [{ k: 'helmet', c: 0x2f6b3a }, { k: 'shield', c: 0xb07a3c, c2: 0x2f6b3a }, { k: 'belt', c: 0x5a3b1e }],
+    acc: [{ k: 'helmet', c: 0x2f6b3a }, { k: 'shield', c: 0xb07a3c, c2: 0x2f6b3a }, { k: 'belt', c: 0x5a3b1e }, { k: 'cape', c: 0x1e4a2a }, { k: 'shoulders', c: 0xb07a3c }],
     stats: { speed: 1, jump: 1, power: 1.1 }, light: { style: 'punch', dmg: 1.1, color: 0xffd080 },
     heavy: { type: 'charge', dmg: 2, color: 0xe0b060 },
     p1: { name: 'Kite-Shield Throw', type: 'proj', kind: 'shield', dmg: 2, speed: 22, bounce: 4, ret: true, color: 0xb07a3c, size: 0.5, cd: 1.1 },
@@ -67,7 +67,7 @@ export const HEROES = [
 
   { id: 'flare', name: 'FLARE', blurb: 'Cosmic fire', body: 'normal', tags: ['FLIGHT', 'FIRE'],
     colors: { a: 0xf5f3ee, b: 0xe0a82a, c: 0xff8a2a, skin: 0xffd25a }, face: 'smile', emblem: 'star4',
-    acc: [{ k: 'longhair', c: 0xffb43a, glow: 0.6 }, { k: 'belt', c: 0xe0a82a, metal: 'gold' }],
+    acc: [{ k: 'longhair', c: 0xffb43a, glow: 0.6 }, { k: 'belt', c: 0xe0a82a, metal: 'gold' }, { k: 'cape', c: 0xe0a82a }],
     stats: { speed: 1, jump: 1, power: 1.1 }, light: { style: 'punch', dmg: 1, color: 0xffa040, burn: true },
     heavy: { type: 'slam', dmg: 2.5, radius: 4, color: 0xffa040 },
     p1: { name: 'Sun Beam', type: 'beam', dps: 5, range: 18, color: 0xffd060, width: 0.35, dur: 1.4, melt: true, cd: 2.2 },
@@ -94,7 +94,7 @@ export const HEROES = [
 
   { id: 'rime', name: 'RIME', blurb: 'Crystal ice hero', body: 'normal', tags: ['ICE'],
     colors: { a: 0xbfe8ff, b: 0x6fb6e6, c: 0xffffff, skin: 0xd8f2ff, hands: 0xbfe8ff }, face: 'smile', emblem: 'star4',
-    acc: [{ k: 'crystals', c: 0x9fe6ff }],
+    acc: [{ k: 'crystals', c: 0x9fe6ff }, { k: 'cape', c: 0x6fb6e6 }, { k: 'shoulders', c: 0xffffff }],
     stats: { speed: 1, jump: 1, power: 1 }, light: { style: 'punch', dmg: 1, color: 0x9fe6ff, freeze: 0.2 },
     heavy: { type: 'slam', dmg: 2, radius: 3.5, color: 0x9fe6ff, freeze: 2 },
     p1: { name: 'Freeze Ray', type: 'beam', dps: 3, range: 14, color: 0xbff4ff, width: 0.3, dur: 1.2, freeze: 2.5, cd: 2.5 },

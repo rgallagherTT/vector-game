@@ -91,7 +91,7 @@ export class Runner {
     }
   }
   onCollect(d, c) {
-    if (d.kind === 'gold') { if (!G.save.gold.includes(d.id)) G.save.gold.push(d.id); audio.gold(); emit('toast', { text: 'GOLD BRICK!', big: true, sub: `${G.save.gold.length} / 20 found` }); emit('goldBrick', d); if (d.onGet) d.onGet(d); }
+    if (d.kind === 'gold') { if (!G.save.gold.includes(d.id)) G.save.gold.push(d.id); audio.gold(); emit('toast', { text: 'GOLD BRICK!', big: true, sub: `${G.save.gold.length} found` }); emit('goldBrick', d); if (d.onGet) d.onGet(d); }
     else if (d.kind === 'minikit') { this.minikitsGot.add(d.id); const key = this.levelId; G.save.minikits[key] = G.save.minikits[key] || []; if (!G.save.minikits[key].includes(d.id)) G.save.minikits[key].push(d.id); audio.ui('unlock'); emit('toast', { text: `Mini-kit ${G.save.minikits[key].length} / 10` }); }
     writeSave(G.save);
   }

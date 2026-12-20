@@ -2,7 +2,7 @@
 // 3 races, 6 side missions, 20 Gold Bricks, red-brick cheats, shop, Create-a-Hero, story + versus portals.
 import { THREE, G, V3, rnd, pick, emit, on, flatDist } from '../engine/core.js';
 import { Runner } from './runner.js';
-import { block, building, ground, patch, prop, buildable, piece, goldBrick, kit, kitRoot, setPropMatrix, breakProp } from '../world/kit.js';
+import { block, building, ground, patch, flat, tower, prop, buildable, piece, goldBrick, kit, kitRoot, setPropMatrix, breakProp } from '../world/kit.js';
 import { gate } from '../world/gates.js';
 import { spawnEnemy } from '../enemies/ai.js';
 import { world } from '../engine/physics.js';
@@ -18,18 +18,71 @@ export const BLOCKS = { harbour: [-56, -30], downtown: [0, -30], rooftops: [56, 
 const ROAD = 0x55585e, WALK = 0xc4b9a6;
 
 // build the city geometry (also used behind the title screen)
+// Core: the 6 themed blocks (x -84..84, z -60..60). Around them a 9 x 6 grid of 48 more blocks in four districts:
+// Skyline (north), Suburbs (south), Docklands (west), Foundry (east). Towers are single textured boxes (one draw call).
+export const CITY = { xs: [-224, -168, -112, -56, 0, 56, 112, 168, 224], zs: [-150, -90, -30, 30, 90, 150], halfX: 256, halfZ: 182 };
+export function districtOf(x, z) { if (Math.abs(x) <= 84 && Math.abs(z) <= 60) return 'core'; if (z <= -90) return 'skyline'; if (z >= 90) return 'suburbs'; return x < 0 ? 'docklands' : 'foundry'; }
+let seed = 7; const srnd = (a, b) => { seed = (seed * 16807) % 2147483647; return a + (seed / 2147483647) * (b - a); }; const spick = a => a[Math.floor(srnd(0, a.length))];
 export function buildCity(r) {
-  setSky(0x8fd0ff, 0xc8e8ff, 90, 260, 2.7, 1.15);
+  seed = 7;
+  setSky(0x8fd0ff, 0xc8e8ff, 140, 440, 2.7, 1.15);
   world.groundY = 0; world.killY = -30;
-  ground(300, 0x6dbb4a);
-  // roads grid
-  for (const z of [-60, 0, 60]) patch(0, z, 260, 8, ROAD, 0.02);
-  for (const x of [-84, -28, 28, 84]) patch(x, 0, 8, 136, ROAD, 0.021);
-  for (const z of [-60, 0, 60]) for (let x = -120; x <= 120; x += 6) patch(x, z, 2.4, 0.3, 0xf2f2f2, 0.03);
-  for (const [bx, bz] of Object.values(BLOCKS)) patch(bx, bz, 48, 52, WALK, 0.015);
+  ground(660, 0x6dbb4a);
+  const HX = CITY.halfX, HZ = CITY.halfZ;
+  // roads: every 60 m north-south rows, every 56 m east-west columns, with lane dashes
+  for (let z = -180; z <= 180; z += 60) { flat(0, z, HX * 2, 8, ROAD, 0.02); for (let x = -HX + 4; x <= HX - 4; x += 6) flat(x, z, 2.4, 0.3, 0xf2f2f2, 0.03); }
+  for (let x = -252; x <= 252; x += 56) { flat(x, 0, 8, HZ * 2, ROAD, 0.021); for (let z = -HZ + 4; z <= HZ - 4; z += 6) flat(x, z, 0.3, 2.4, 0xf2f2f2, 0.031); }
+  for (const bx of CITY.xs) for (const bz of CITY.zs) flat(bx, bz, 48, 52, districtOf(bx, bz) === 'suburbs' ? 0x8ccf6a : WALK, 0.015);
   harbour(r); downtown(r); rooftops(r); park(r); lab(r); stadium(r);
-  // city edge walls
-  for (const [x, z, w, d] of [[0, -70, 260, 2], [0, 70, 260, 2], [-125, 0, 2, 140], [125, 0, 2, 140]]) block(x, 0, z, w, 3, d, 0xb9b0a0, { studs: false });
+  for (const bx of CITY.xs) for (const bz of CITY.zs) { const d = districtOf(bx, bz); if (d === 'core' || (bx === 0 && bz === -150)) continue; ({ skyline, suburbs, docklands, foundry })[d](bx, bz, r); }
+  landmarks(r);
+  // water beyond the docklands + city edge walls
+  patch(-HX - 40, 0, 76, HZ * 2 + 80, 0x2a86c8, 0.04, { mat: new THREE.MeshPhysicalMaterial({ color: 0x2a86c8, roughness: 0.08, clearcoat: 1 }) });
+  for (const [x, z, w, d] of [[0, -HZ - 2, HX * 2, 2], [0, HZ + 2, HX * 2, 2], [-HX - 2, 0, 2, HZ * 2], [HX + 2, 0, 2, HZ * 2]]) block(x, 0, z, w, 3, d, 0xb9b0a0, { studs: false });
+}
+const SKY_COLS = [0x5a8ad0, 0x8a9ab0, 0x3a6a9a, 0xc8d2e0, 0x6a7ad0, 0x2f5a7a, 0xd8dee6, 0x9ab8c8];
+const WARM_COLS = [0xd8664a, 0xe8c86a, 0x8ac06a, 0xc06a9a, 0xe09a5a, 0xf2e6d0, 0x7ab0d0, 0xd04a4a];
+function skyline(bx, bz) {
+  // 2 x 2 skyscrapers with a plaza between
+  for (const [ox, oz] of [[-12, -13], [12, -13], [-12, 13], [12, 13]]) { if (srnd(0, 1) < 0.15) continue; const w = srnd(12, 18), d = srnd(12, 18), h = Math.round(srnd(36, 88) / 3) * 3;
+    tower(bx + ox, bz + oz, w, d, h, spick(SKY_COLS), { crown: srnd(0, 1) < 0.5 ? srnd(3, 8) : 0, antenna: srnd(0, 1) < 0.4 ? srnd(6, 14) : 0 }); }
+  prop(spick(['lamp', 'bench', 'hydrant', 'bin']), bx + srnd(-3, 3), 0, bz + srnd(-3, 3), srnd(0, 3)); prop('lamp', bx - 22, 0, bz, 0); prop('lamp', bx + 22, 0, bz, 0);
+  if (srnd(0, 1) < 0.5) prop('car', bx + srnd(-4, 4), 0, bz + 24, Math.PI / 2, { pips: 300 });
+}
+function suburbs(bx, bz) {
+  // little houses with pitched roofs, gardens, trees
+  for (let i = 0; i < 6; i++) { const ox = -14 + (i % 3) * 14, oz = i < 3 ? -13 : 13; const w = srnd(7, 9), d = srnd(7, 9), h = srnd(5, 8); const col = spick(WARM_COLS);
+    tower(bx + ox, bz + oz, w, d, h, col, { trim: 0xf2f2f2 }); const roof = spick([0xb03a2a, 0x5a3a2a, 0x3a5a8a, 0x6a6a6a]);
+    block(bx + ox, h + 0.5, bz + oz, w - 1, 1.2, d - 1, roof, { studs: false }); block(bx + ox, h + 1.7, bz + oz, w - 3, 1.0, d - 3, roof, { studs: false });
+    if (srnd(0, 1) < 0.6) prop('tree', bx + ox + srnd(-5, 5), 0, bz + (i < 3 ? -4 : 4), srnd(0, 3)); }
+  prop(spick(['flowers', 'bush', 'mailbox', 'bench']), bx + srnd(-10, 10), 0, bz + srnd(-2, 2), srnd(0, 3));
+  if (srnd(0, 1) < 0.4) prop('car', bx + srnd(-12, 12), 0, bz, srnd(0, 3), { pips: 300 });
+}
+function docklands(bx, bz) {
+  // warehouses, container stacks, the odd crane
+  tower(bx - 10, bz - 10, 22, 16, srnd(8, 13), spick([0x9a5a3a, 0x8a6a4a, 0x6a7a8a, 0xa06a4a]), { trim: 0xd8d0c0, tank: srnd(0, 1) < 0.4 });
+  const cc = [0x2f74d0, 0xd23b3b, 0xf2b01e, 0x3aa856, 0xe0e0e0];
+  for (let i = 0; i < 4; i++) { const h = Math.floor(srnd(1, 4)); for (let k = 0; k < h; k++) block(bx + 6 + (i % 2) * 7, k * 2.6, bz + 6 + Math.floor(i / 2) * 9, 6, 2.6, 2.6, spick(cc), { studs: false }); }
+  if (srnd(0, 1) < 0.35) { block(bx + 18, 0, bz - 18, 2, 22, 2, 0xf2b01e, { studs: false }); block(bx + 10, 22, bz - 18, 18, 1.2, 1.2, 0xf2b01e, { studs: false }); }
+  for (let i = 0; i < 4; i++) prop(spick(['crate', 'barrel', 'pallet', 'crate']), bx + srnd(-20, 0), 0, bz + srnd(2, 22), srnd(0, 3));
+  if (srnd(0, 1) < 0.25) prop('tnt', bx + srnd(-6, 6), 0, bz + srnd(0, 4));
+}
+function foundry(bx, bz) {
+  // factories with chimneys + mid-rise offices
+  const fh = srnd(10, 16); tower(bx - 9, bz, 22, 30, fh, spick([0x8a8a96, 0x9a6a5a, 0x7a8a7a]), { trim: 0x5a5a66 });
+  for (let i = 0; i < 2; i++) { block(bx - 14 + i * 8, fh, bz - 8, 2.4, srnd(8, 16), 2.4, 0xb04a3a, { studs: false }); }
+  tower(bx + 14, bz - 12, 12, 12, Math.round(srnd(18, 40) / 3) * 3, spick(WARM_COLS), {}); tower(bx + 14, bz + 12, 12, 12, Math.round(srnd(12, 30) / 3) * 3, spick(SKY_COLS), {});
+  for (let i = 0; i < 3; i++) prop(spick(['barrel', 'tank', 'crate', 'console']), bx + srnd(0, 6), 0, bz + srnd(-20, 20), srnd(0, 3));
+}
+function landmarks(r) {
+  // Brickport Spire: the tallest tower in the city (north), Gold Brick on top
+  tower(0, -150, 20, 20, 120, 0xe8ecf2, { crown: 12, antenna: 24, trim: 0xffc21a });
+  // the big wheel on the suburbs side
+  const [wx, wz] = [0, 150]; block(wx, 0, wz, 3, 2, 3, 0x8a8a96, { studs: false });
+  for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; block(wx + Math.cos(a) * 16, 18 + Math.sin(a) * 16, wz, 2.2, 2.2, 2.2, [0xd23b3b, 0xf2c12e, 0x2f74d0, 0x3aa856][i % 4], { studs: false }); }
+  block(wx, 2, wz, 1.4, 16, 1.4, 0xd8d8e0, { solid: false, studs: false });
+  // west lighthouse + east smokestack
+  tower(-236, -10, 8, 8, 34, 0xf2f2f2, { crown: 4, trim: 0xd23b3b }); block(-236, 38.5, -10, 3, 2, 3, 0xffe08a, { studs: false });
 }
 function harbour(r) {
   const [x, z] = BLOCKS.harbour;
@@ -120,6 +173,11 @@ export class Hub extends Runner {
     gb('hub3', B.harbour[0] + 10, 19.2, B.harbour[1] - 18);            // crane arm
     gb('hub4', B.park[0] + 10, 4, B.park[1] - 10);                     // bandstand roof
     gb('hub5', B.rooftops[0] + 13, 24.4, B.rooftops[1] - 13);
+    gb('hub12', 0, 133.4, -150);                                         // top of Brickport Spire
+    gb('hub13', -236, 41, -10);                                          // lighthouse lamp
+    gb('hub14', 0, 36.8, 150);                                           // top of the big wheel
+    gb('hub15', -168, 0.6, 150);                                         // suburbs back garden
+    gb('hub16', 168, 0.6, -150);                                         // skyline plaza
     // gated ones
     const vaultBlock = (id, x, z, type, opts = {}) => { if (G.save.gold.includes(id)) return; const g = gate(type, x, 0, z, { ...opts, onOpen: () => { goldBrick(x + (opts.dx || 0), opts.gy || 0, z + (opts.dz || 1.8), id); } }); return g; };
     vaultBlock('hub6', B.downtown[0] - 20, B.downtown[1] + 2, 'handle');
@@ -166,9 +224,13 @@ export class Hub extends Runner {
     // traffic: cars that drive the road loop (breakable!)
     const loop = [[-84, -60], [84, -60], [84, 60], [-84, 60]];
     for (let i = 0; i < 7; i++) { const col = pick([0xd23b3b, 0x2f74d0, 0xf2c12e, 0x3aa856, 0xf2f2f2]); const p = prop('car', 0, 0, 0, 0, { solid: false, pips: 300 }); if (!p) break; this.traffic.push({ p, u: i / 7, speed: rnd(0.012, 0.018), lane: i % 2 ? 2 : -2 }); }
+    // outer ring roads
+    for (const [L2, n, sp] of [[[[-252, -180], [252, -180], [252, 180], [-252, 180]], 8, 0.005], [[[-196, -120], [196, -120], [196, 120], [-196, 120]], 7, 0.0068]]) for (let i = 0; i < n; i++) { const p = prop('car', 0, 0, 0, 0, { solid: false, pips: 300 }); if (!p) break; this.traffic.push({ p, L: L2, u: i / n, speed: sp * rnd(0.85, 1.2), lane: i % 2 ? 2 : -2 }); }
     this.loop = loop;
   }
-  spawnFolk() { for (let i = 0; i < 14; i++) { const [bx, bz] = pick(Object.values(BLOCKS)); spawnEnemy('citizen', V3(bx + rnd(-18, 18), 0, bz + rnd(-20, 20))); } }
+  spawnFolk() {
+    for (let i = 0; i < 18; i++) { const bx = pick(CITY.xs), bz = pick(CITY.zs); if (districtOf(bx, bz) === 'core') continue; spawnEnemy('citizen', V3(bx + rnd(-22, 22), 0, bz + (Math.random() < 0.5 ? -24 : 24))); }
+    for (let i = 0; i < 14; i++) { const [bx, bz] = pick(Object.values(BLOCKS)); spawnEnemy('citizen', V3(bx + rnd(-18, 18), 0, bz + rnd(-20, 20))); } }
 
   update(dt) {
     this.updateWorld(dt);
@@ -185,10 +247,10 @@ export class Hub extends Runner {
     this.updateObjectives(dt);
   }
   updateTraffic(dt) {
-    const L = this.loop; const seg = (u) => { const n = L.length, f = (u % 1) * n, i = Math.floor(f), t = f - i; const a = L[i], b = L[(i + 1) % n]; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, Math.atan2(b[0] - a[0], b[1] - a[1])]; };
+    const seg0 = (L, u) => { const n = L.length, f = (u % 1) * n, i = Math.floor(f), t = f - i; const a = L[i], b = L[(i + 1) % n]; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, Math.atan2(b[0] - a[0], b[1] - a[1])]; };
     const q = new THREE.Quaternion(), ax = V3(0, 1, 0);
     for (const t of this.traffic) {
-      if (!t.p.alive) continue; let block = false; const [x, z, yaw] = seg(t.u + 0.004);
+      if (!t.p.alive) continue; const seg = u => seg0(t.L || this.loop, u); let block = false; const [x, z, yaw] = seg(t.u + 0.004);
       for (const c of G.chars) if (!c.dead && Math.hypot(c.pos.x - x, c.pos.z - z) < 3.2) { block = true; if (c.isPlayer && Math.random() < dt * 0.5) audio.ui('back'); }
       if (!block) t.u = (t.u + t.speed * dt) % 1;
       const [px, pz, py] = seg(t.u); const ox = Math.cos(py) * t.lane, oz = -Math.sin(py) * t.lane;

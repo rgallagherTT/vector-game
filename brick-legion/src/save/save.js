@@ -1,7 +1,7 @@
 // Versioned save. Storage can be missing (private mode, artifacts): everything degrades to in-memory.
 import { START_UNLOCKED, SAVE_VERSION } from '../data/unlocks.js';
 const KEY = 'brick-legion-save';
-export const DEFAULT_SETTINGS = { quality: 'med', vol: { master: 0.8, sfx: 0.9, music: 0.55 }, shake: true, subs: 1, cb: false, tilt: false, touch: 'auto' };
+export const DEFAULT_SETTINGS = { quality: 'med', vol: { master: 0.8, sfx: 0.9, music: 0.55 }, shake: true, subs: 1, cb: false, tilt: false, touch: 'auto', mouse: 1, invertY: false };
 export function freshSave() {
   return { v: SAVE_VERSION, pips: 0, gold: [], minikits: {}, unlocked: [...START_UNLOCKED], completed: {}, truehero: {}, cheats: {}, ownedCheats: [], foundCheats: [], custom: [], races: {}, missions: {}, settings: { ...DEFAULT_SETTINGS, vol: { ...DEFAULT_SETTINGS.vol } }, squad: ['arclight', 'tempest', 'mauler'] };
 }
