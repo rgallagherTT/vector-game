@@ -7,7 +7,7 @@ import { spawnBricks } from '../engine/pools.js';
 import * as audio from '../engine/audio.js';
 
 const up = V3(0, 1, 0);
-export function aimAt(c, range = 18) { const t = findTarget(c, range); if (t) c.yaw = Math.atan2(t.pos.x - c.pos.x, t.pos.z - c.pos.z); return t; }
+export function aimAt(c, range = 18) { if (c.isPlayer && G.mouseAim && (c.pidx || 0) === 0 && G.aimYaw != null) c.yaw = G.aimYaw; const t = findTarget(c, range); if (t) c.yaw = Math.atan2(t.pos.x - c.pos.x, t.pos.z - c.pos.z); return t; }
 function dirTo(c, t, from) { const p = from || c.handPos(); if (!t) { const f = c.forward(); return V3(f.x, 0.02, f.z); } return V3(t.pos.x, t.pos.y + t.height * 0.55, t.pos.z).sub(p).normalize(); }
 
 export const POWERS = {

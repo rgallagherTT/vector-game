@@ -8,13 +8,14 @@ import { world } from '../engine/physics.js';
 import { writeSave } from '../save/save.js';
 import { RESCUE_UNLOCKS } from '../data/unlocks.js';
 import { SCRIPTS } from './chapter1.js';
+import { genScript } from './chapters.js';
 import * as audio from '../engine/audio.js';
 
 export class Story extends Runner {
   constructor(def, opts = {}) { super(opts); this.def = def; this.levelId = def.id; this.freeplay = !!opts.freeplay; this.squadIds = opts.squad || def.squad; }
   build() {
-    this.begin(); const d = this.def; setSky(d.sky[0], d.sky[1], 60, 200, 2.6, 1.1); world.groundY = 0; world.killY = -25;
-    this.script = SCRIPTS[d.script]; const info = this.script.build(this) || {};
+    this.begin(); const d = this.def; if (d.sky) setSky(d.sky[0], d.sky[1], 60, 200, 2.6, 1.1); world.groundY = 0; world.killY = -25;
+    this.script = d.gen ? genScript(d) : SCRIPTS[d.script]; const info = this.script.build(this) || {};
     this.finishBuild();
     const start = info.start || V3(0, 0, 0);
     this.spawnSquad(this.squadIds, start, info.yaw ?? Math.PI);

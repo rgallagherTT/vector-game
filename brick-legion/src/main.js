@@ -1,14 +1,14 @@
 // BRICK LEGION entry point: boots systems, owns the mode state machine and the frame loop.
 import { THREE, G, V3, emit, on } from './engine/core.js';
 import { initRenderer, applyQuality, setTilt, render, setSky } from './engine/renderer.js';
-import { initInput, updateInput, ui as NAV } from './engine/input.js';
+import { initInput, updateInput, ui as NAV, setLockCheck, onLockChange, requestLock, releaseLock, mouseLocked } from './engine/input.js';
 import * as audio from './engine/audio.js';
 import { initPools, updatePools, liveBricks, spawnBricks } from './engine/pools.js';
 import { initFx, updateFx } from './engine/fx.js';
 import { initCombat } from './combat/combat.js';
 import { loadSave, writeSave } from './save/save.js';
 import { initUI, updateUI, show, hide, currentScreen } from './ui/ui.js';
-import { flyover, camState, fixedView } from './camera/camera.js';
+import { flyover, camState, fixedView, camYaw } from './camera/camera.js';
 import { Hub } from './levels/hub.js';
 import { Story } from './levels/story.js';
 import { Versus } from './levels/versus.js';
@@ -41,12 +41,18 @@ const H = {
   setSquad: ids => { const L = G.level; if (!L || !L.squad) return; const p = L.squad.active(0).pos.clone(); const yaw = L.squad.active(0).yaw; L.squad.destroy(); L.spawnSquad(ids, p, yaw); },
   quality: q => applyQuality(q), tilt: on => setTilt(on),
 };
-function toTitle() { setLevel(new Hub(), 'title'); G.mode = 'title'; show('title'); audio.music('title'); }
+function toTitle() { releaseLock(); setLevel(new Hub(), 'title'); G.mode = 'title'; show('title'); audio.music('title'); }
 initUI(H);
+// mouse look: clicking the game (or starting a mode from a menu) captures the pointer; losing it pauses
+const inPlay = () => G.mode === 'hub' || G.mode === 'story' || G.mode === 'versus';
+setLockCheck(() => inPlay() && !currentScreen() && !(G.level && G.level.cutscene));
+onLockChange((on, self) => { if (!on && !self && inPlay() && !currentScreen() && !G.level?.done) show('pause'); });
+for (const k of ['play', 'toHub', 'story', 'restart', 'versus', 'rematch', 'setSquad']) { const f = H[k]; H[k] = (...a) => { const r = f(...a); if (G.save.settings.touch !== 'on') requestLock(); return r; }; }
+H.lock = requestLock;
 toTitle();
 
 // distance cull for background townsfolk (each figure is ~25 draw calls)
-function cullFolk(cam) { for (const c of G.chars) if (c.friendly && !c.dead && c.rig) c.rig.root.visible = c.pos.distanceToSquared(cam.position) < 48 * 48; }
+function cullFolk(cam) { for (const c of G.chars) if (c.friendly && !c.dead && c.rig) c.rig.root.visible = c.pos.distanceToSquared(cam.position) < 40 * 40; }
 
 // ---------------- frame loop ----------------
 let last = performance.now(), fpsAcc = 0, fpsN = 0, titleT = 0;
@@ -64,7 +70,7 @@ function frame(now) {
   try {
     if (G.mode === 'title') {
       titleT += rdt; updateKit(rdt, G.rtime); if (L && L.updateFolk) L.updateFolk(rdt);
-      views = flyover(titleT * 0.05, V3(0, 0, 0), 70, 30);
+      views = flyover(titleT * 0.05, V3(0, 0, -20), 150, 55);
     } else if (L) {
       if (!G.paused && dt > 0) { G.dt = dt; G.time += dt; L.update(dt); }
       if (L.cutscene && L.updateCutscene) L.updateCutscene(rdt, NAV.confirm && !currentScreen());
@@ -73,6 +79,7 @@ function frame(now) {
     }
     updateFx(G.paused ? 0 : rdt); if (!G.paused) updatePools(dt);
     if (audio.ready()) audio.updateAudio(rdt);
+    G.mouseAim = mouseLocked(); G.aimYaw = camYaw(0);
     if (views) { G.cam = views[0].cam; cullFolk(views[0].cam); render(views); }
     updateUI(rdt);
   } catch (e) { console.error(e); G.lastError = String(e && e.stack || e); }

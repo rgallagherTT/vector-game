@@ -25,7 +25,9 @@ Player 2 drops in any time with **P** (or Numpad Enter / Start on pad 2). Split-
 - **14 ability tags** (STRENGTH, TECH, MAGIC, SPEED, SIZE, FIRE, ICE, STEALTH, PRECISION, PHASE, NATURE, GRAPPLE, FLIGHT, SHIELD) that open matching gates.
 - **15 Team-Up Ultimates** for specific pairs, plus a chaos team-up and a generic nova.
 - **Brickport hub:** 6 blocks, traffic and townsfolk, 3 races, 6 side missions, 20+ Gold Bricks, a hero shop, red-brick cheats, Create-a-Hero station.
-- **Chapter 1, "The First Keystone":** Harbour Havoc, Rooftop Run, The Lab (rescue VEIL) and the 3-phase GEARJAW boss. Each level has 10 mini-kits, a True Hero pip target and Free Play.
+- **Six chapters, 24 levels:** Chapter 1 (Harbour Havoc, Rooftop Run, The Lab, GEARJAW) plus Chapters 2–6 across glaciers, jungle, sky, desert and the rift, each with three levels and a titan boss, ending with THE UNMAKER. Every level has 10 mini-kits, a True Hero pip target and Free Play.
+- **Brickport City:** five districts, landmarks, traffic, races and missions, and a city map (M) with fast travel.
+- **Mouse-look:** click to let the mouse steer the camera; Esc releases it.
 - **Arena Versus:** 1v1 or 2v2, local players and CPU (easy/medium/hard), best of three, ring-outs, 3 crumbling arenas.
 - Settings: Low/Med/High quality, volumes, screen-shake toggle, subtitle size, colour-blind-safe UI, tilt-shift.
 

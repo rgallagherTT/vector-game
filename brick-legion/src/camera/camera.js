@@ -3,7 +3,7 @@
 import { THREE, G, V3, clamp, damp, lerp, on } from '../engine/core.js';
 import { shake } from '../engine/fx.js';
 import { raycast } from '../engine/physics.js';
-import { mouseLook, padLook } from '../engine/input.js';
+import { mouseLook, padLook, mouseLocked } from '../engine/input.js';
 
 class Cam {
   constructor() { this.cam = new THREE.PerspectiveCamera(50, 1, 0.1, 500); this.yaw = 0; this.pitch = 0.5; this.dist = 11; this.tgt = V3(); this.look = V3(); this.pos = V3(0, 8, 12); this.fight = 0; this.userT = 0; this.fov = 50; }
@@ -19,7 +19,8 @@ on('cinematic', e => { cine = { ...e, t: 0, ang: Math.atan2(e.a.pos.x - e.b.pos.
 function follow(c, target, dt, extraDist = 0, pidx = 0) {
   // manual orbit input
   const m = mouseLook(); const pl = padLook(pidx);
-  if (pidx === 0 && (m.dx || m.dy)) { c.yaw -= m.dx * 0.005; c.pitch = clamp(c.pitch + m.dy * 0.004, 0.12, 1.25); c.userT = 3; }
+  if (pidx === 0 && (m.dx || m.dy)) { const sens = (G.settings && G.settings.mouse) || 1, inv = G.settings && G.settings.invertY ? -1 : 1; c.yaw -= m.dx * 0.0038 * sens; c.pitch = clamp(c.pitch + m.dy * 0.003 * sens * inv, 0.08, 1.3); c.userT = mouseLocked() ? 1e9 : 3; }
+  if (pidx === 0 && !mouseLocked() && c.userT > 100) c.userT = 3;
   if (pl.x || pl.y) { c.yaw -= pl.x * dt * 2.6; c.pitch = clamp(c.pitch + pl.y * dt * 1.6, 0.12, 1.25); c.userT = 3; }
   c.userT -= dt;
   // gentle auto-follow behind movement when the player isn't steering the camera

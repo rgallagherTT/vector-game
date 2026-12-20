@@ -11,6 +11,8 @@ const geo = (k, f) => { let g = GC.get(k); if (!g) GC.set(k, g = f()); return g;
 const rbox = (w, h, d, r = 0.05) => geo(`rb${w},${h},${d},${r}`, () => new RoundedBoxGeometry(w, h, d, 2, r));
 const cyl = (rt, rb, h, s = 12) => geo(`cy${rt},${rb},${h},${s}`, () => new THREE.CylinderGeometry(rt, rb, h, s));
 const hexChest = () => geo('hex', () => { const g = new THREE.CylinderGeometry(0.34, 0.42, 0.62, 6, 1); g.rotateY(Math.PI / 6); g.scale(1, 1, 0.62); return g; });
+// heroes get a V-taper: broad shoulders, narrow waist, deeper chest
+const heroChest = () => geo('hexH', () => { const g = new THREE.CylinderGeometry(0.5, 0.33, 0.66, 6, 1); g.rotateY(Math.PI / 6); g.scale(1, 1, 0.66); return g; });
 const mesh = (g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; return o; };
 const hex = c => typeof c === 'string' ? new THREE.Color(c).getHex() : c;
 
@@ -18,7 +20,7 @@ const hex = c => typeof c === 'string' ? new THREE.Color(c).getHex() : c;
 export function buildFigure(def) {
   const C = def.colors || {}; const A = hex(C.a ?? 0xd23b3b), B = hex(C.b ?? 0x2b2f3a), Cc = hex(C.c ?? 0xffd23a), skin = hex(C.skin ?? 0xffd25a);
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-  const big = def.body === 'big', small = def.body === 'small';
+  const big = def.body === 'big', small = def.body === 'small'; const H = def.heroic !== false;
   const parts = []; const reg = (o, col) => { o.userData.col = col; parts.push(o); return o; };
   const mA = plastic(A), mB = plastic(B), mC = plastic(Cc), mS = plastic(skin);
   // legs (block) + hips
@@ -28,29 +30,36 @@ export function buildFigure(def) {
     const l = reg(mesh(rbox(0.32, 0.5, 0.36, 0.05), def.legsA ? mA : mB, 0, -0.3, 0), def.legsA ? A : B); p.add(l);
     const f = reg(mesh(rbox(0.32, 0.1, 0.42, 0.03), plastic(hex(C.boots ?? B)), 0, -0.57, 0.03), hex(C.boots ?? B)); p.add(f); return p; };
   const legL = leg(-1), legR = leg(1);
+  if (H) { for (const L of [legL, legR]) { L.scale.set(1.08, 1.14, 1.05); L.position.x *= 1.15; } }
   // torso (hex chest) with emblem print on the front
-  const torso = new THREE.Group(); torso.position.y = 0.7; body.add(torso);
+  const hipY = H ? 0.7 : 0.62, torY = H ? 0.8 : 0.7; hips.position.y = hipY;
+  const torso = new THREE.Group(); torso.position.y = torY; body.add(torso);
   const chestMats = [mA, mA, mA]; // cylinder groups: side, top, bottom
-  const chest = reg(mesh(hexChest(), chestMats, 0, 0.31, 0), A); torso.add(chest);
+  const chest = reg(mesh(H ? heroChest() : hexChest(), chestMats, 0, H ? 0.33 : 0.31, 0), A); torso.add(chest);
+  if (H) { // pec plates + abs band + belt give a sculpted, armoured silhouette
+    const pecM = plastic(A, { rough: 0.25 }); for (const sx of [-1, 1]) { const pc = reg(mesh(rbox(0.3, 0.2, 0.08, 0.04), pecM, sx * 0.16, 0.48, 0.27), A); pc.rotation.y = sx * 0.18; torso.add(pc); }
+    torso.add(reg(mesh(rbox(0.5, 0.08, 0.5, 0.03), plastic(B), 0, 0.02, 0), B));
+  }
   if (def.emblem !== false) {
     const em = new THREE.Mesh(geo('embP', () => new THREE.PlaneGeometry(0.42, 0.42)), new THREE.MeshPhysicalMaterial({ map: emblemTexture(A, hex(C.c ?? 0xffffff), def.emblem || 'diamond'), roughness: 0.34, clearcoat: 0.75, transparent: false }));
-    em.position.set(0, 0.33, 0.245); em.rotation.x = -0.07; torso.add(em); em.userData.col = A;
+    if (H) { em.scale.setScalar(1.15); em.position.set(0, 0.3, 0.31); em.rotation.x = 0.14; } else { em.position.set(0, 0.33, 0.245); em.rotation.x = -0.07; } torso.add(em); em.userData.col = A;
   }
   // head: rounded square + ONE stud
-  const head = new THREE.Group(); head.position.y = 0.9; torso.add(head);
+  const head = new THREE.Group(); head.position.y = H ? 0.92 : 0.9; if (H) head.scale.setScalar(0.92); torso.add(head);
   const headCol = hex(C.head ?? skin);
   const hm = reg(mesh(rbox(0.5, 0.46, 0.5, 0.09), plastic(headCol), 0, 0.25, 0), headCol); head.add(hm);
   const stud = reg(mesh(cyl(0.13, 0.13, 0.1, 16), plastic(headCol), 0, 0.53, 0), headCol); head.add(stud);
   const face = new THREE.Mesh(geo('faceP', () => new THREE.PlaneGeometry(0.44, 0.4)), new THREE.MeshPhysicalMaterial({ map: faceTexture(def.face || 'smile', '#' + new THREE.Color(headCol).getHexString(), def.faceX || {}), roughness: 0.34, clearcoat: 0.75 }));
   face.position.set(0, 0.25, 0.252); head.add(face);
   // arms: angled cylinder + mitten hand
-  const arm = (side) => { const sh = new THREE.Group(); sh.position.set(side * 0.4, 0.55, 0); torso.add(sh);
+  const arm = (side) => { const sh = new THREE.Group(); sh.position.set(side * (H ? 0.56 : 0.4), H ? 0.56 : 0.55, 0); if (H) sh.scale.set(1.2, 1.08, 1.2); torso.add(sh);
+    if (H) { const dl = reg(mesh(geo('delt', () => new THREE.SphereGeometry(0.15, 12, 8)), def.armsB ? mB : mA, 0, -0.02, 0), def.armsB ? B : A); dl.scale.set(1, 0.85, 1); sh.add(dl); }
     const a = reg(mesh(cyl(0.1, 0.12, 0.48, 10), def.armsB ? mB : mA, 0, -0.22, 0), def.armsB ? B : A); a.rotation.z = side * 0.12; sh.add(a);
     const handCol = hex(C.hands ?? skin);
     const h = reg(mesh(rbox(0.2, 0.22, 0.22, 0.07), plastic(handCol), side * 0.03, -0.5, 0.02), handCol); sh.add(h);
     const thumb = mesh(rbox(0.08, 0.1, 0.08, 0.03), plastic(handCol), -side * 0.11, -0.46, 0.06); sh.add(thumb); return sh; };
   const armL = arm(-1), armR = arm(1);
-  const rig = { root, body, hips, legL, legR, torso, head, armL, armR, chest, parts, def, phase: 0, squash: 0, pose: {}, held: null, accs: {} };
+  const rig = { root, body, hips, legL, legR, torso, head, armL, armR, chest, parts, def, phase: 0, squash: 0, pose: {}, held: null, accs: {}, heroic: H, hipY, torY };
   addAccessories(rig, def.acc || [], { A, B, Cc, skin, headCol });
   const s = (def.scale || 1) * (big ? 1.5 : small ? 0.62 : 1);
   root.scale.setScalar(s); rig.baseScale = s;
@@ -77,7 +86,7 @@ function addAccessories(rig, list, P) {
       case 'horns': for (const s of [-1, 1]) { const h = add(head, mesh(geo('horn', () => new THREE.ConeGeometry(0.06, 0.3, 6)), m, s * 0.22, 0.58, 0)); h.rotation.z = -s * 0.5; } break;
       case 'crown': for (let i = 0; i < 5; i++) add(head, mesh(geo('crn', () => new THREE.ConeGeometry(0.05, 0.16, 4)), m, -0.2 + i * 0.1, 0.6, 0.2)); break;
       case 'antenna': add(head, mesh(cyl(0.02, 0.02, 0.3, 6), m, 0.16, 0.66, 0)); add(head, mesh(geo('ball', () => new THREE.SphereGeometry(0.05, 10, 8)), plastic(c, { emissive: c, ei: 2 }), 0.16, 0.82, 0)); break;
-      case 'cape': { const g = new THREE.Group(); g.position.set(0, 0.62, -0.2); torso.add(g); const cp = add(g, mesh(geo('cape', () => { const b = new THREE.BoxGeometry(0.7, 1.0, 0.04, 1, 6, 1); b.translate(0, -0.5, 0); return b; }), m, 0, 0, 0)); rig.cape = g; cp.userData.cape = 1; break; }
+      case 'cape': { const g = new THREE.Group(); g.position.set(0, rig.heroic ? 0.64 : 0.62, rig.heroic ? -0.3 : -0.2); if (rig.heroic) g.scale.set(1.35, 1.15, 1); torso.add(g); const cp = add(g, mesh(geo('cape', () => { const b = new THREE.BoxGeometry(0.7, 1.0, 0.04, 1, 6, 1); b.translate(0, -0.5, 0); return b; }), m, 0, 0, 0)); rig.cape = g; cp.userData.cape = 1; break; }
       case 'collar': add(torso, mesh(rbox(0.7, 0.18, 0.42, 0.05), m, 0, 0.64, -0.02)); break;
       case 'jacket': for (const s of [-1, 1]) add(torso, mesh(rbox(0.2, 0.62, 0.06, 0.02), m, s * 0.24, 0.32, 0.23)); add(torso, mesh(rbox(0.72, 0.16, 0.42, 0.04), m, 0, 0.66, -0.02)); break;
       case 'belt': add(torso, mesh(rbox(0.86, 0.1, 0.56, 0.03), m, 0, 0.04, 0)); add(torso, mesh(rbox(0.14, 0.12, 0.06, 0.02), goldM(), 0, 0.04, 0.27)); break;
@@ -119,8 +128,10 @@ export function animateFigure(rig, st, dt, time) {
   let la = 0, ra = 0, ll = 0, rl = 0, lz = 0.08, rz = -0.08, tor = 0, ty = 0, hy = 0, by = 0, tz = 0, hx = 0;
   if (st.fly) { la = -0.4; ra = -0.4; ll = 0.25; rl = 0.1; tor = 0.55 * Math.min(1, sp); lz = 0.5; rz = -0.5; by = Math.sin(time * 3) * 0.05; }
   else if (!st.grounded) { if (st.vy > 0) { la = -2.6; ra = -0.6; ll = -0.9; rl = 0.4; } else { la = -1.4; ra = -1.6; ll = -0.3; rl = 0.2; lz = 0.6; rz = -0.6; } tor = 0.1; }
-  else if (sp > 0.05) { const a = 0.9 * Math.min(1, sp); ll = sw * a * 1.1; rl = -sw * a * 1.1; la = -sw * a; ra = sw * a; by = bob * 0.06 * sp; tor = 0.12 * sp; ty = Math.sin(ph) * 0.12 * sp; }
-  else { const b = Math.sin(time * 2.2); by = b * 0.012; la = 0.05 + b * 0.03; ra = 0.05 - b * 0.03; hx = Math.sin(time * 0.7) * 0.06; }
+  else if (sp > 0.05) { const a = 0.9 * Math.min(1, sp); ll = sw * a * 1.1; rl = -sw * a * 1.1; la = -sw * a; ra = sw * a; by = bob * 0.06 * sp; tor = 0.12 * sp; ty = Math.sin(ph) * 0.12 * sp;
+    if (rig.heroic) { tor = 0.22 * sp; la = -sw * a * 1.3 - 0.2; ra = sw * a * 1.3 - 0.2; lz = 0.12; rz = -0.12; } }
+  else { const b = Math.sin(time * 2.2); by = b * 0.012; la = 0.05 + b * 0.03; ra = 0.05 - b * 0.03; hx = Math.sin(time * 0.7) * 0.06;
+    if (rig.heroic) { tor = -0.08 + b * 0.015; lz = 0.2; rz = -0.2; la = 0.12 + b * 0.03; ra = 0.12 - b * 0.03; hx = -0.08 + Math.sin(time * 0.7) * 0.05; } }
   // actions override arms/torso
   const u = st.actT || 0, ease = Math.sin(Math.min(1, u) * Math.PI);
   switch (st.act) {
@@ -147,7 +158,8 @@ export function animateFigure(rig, st, dt, time) {
   const k = 1 - Math.exp(-22 * dt), J = (o, ax, v) => { o.rotation[ax] += (v - o.rotation[ax]) * k; };
   J(armL, 'x', la); J(armR, 'x', ra); J(armL, 'z', lz); J(armR, 'z', rz); J(legL, 'x', ll); J(legR, 'x', rl);
   J(torso, 'x', tor); J(torso, 'y', ty); J(torso, 'z', tz); J(head, 'y', hy - ty * 0.4); J(head, 'x', hx);
-  hips.position.y = 0.62 + by; torso.position.y = 0.7 + by;
+  hips.position.y = (rig.hipY || 0.62) + by; torso.position.y = (rig.torY || 0.7) + by;
+  if (rig.heroic) { const st0 = !st.act && st.grounded && sp < 0.05 ? 1 : 0; legL.rotation.z += ((-0.07 * st0) - legL.rotation.z) * k; legR.rotation.z += ((0.07 * st0) - legR.rotation.z) * k; }
   // squash & stretch: rig.squash > 0 squashes, < 0 stretches; springs back
   rig.squash *= Math.exp(-10 * dt);
   const s = rig.squash; body.scale.set(1 + s * 0.35, 1 - s * 0.45, 1 + s * 0.35);

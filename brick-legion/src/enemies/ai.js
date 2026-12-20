@@ -24,7 +24,7 @@ SHAPES.drone = (def) => {
 };
 
 export function spawnEnemy(type, pos, o = {}) {
-  const def = { ...ENEMIES[type], id: type };
+  const def = { ...ENEMIES[type], id: type, heroic: !!ENEMIES[type].heroic };
   if (type === 'citizen') { def.colors = { a: pick(CIV_PALETTE), b: pick(CIV_PALETTE), c: pick(CIV_PALETTE), skin: 0xffd25a }; def.acc = Math.random() < 0.6 ? [{ k: pick(['hair', 'longhair', 'helmet', 'mohawk']), c: pick([0x3a2a1a, 0xd9c27a, 0x8a2a1e, 0x111111, pick(CIV_PALETTE)]) }] : []; def.face = pick(['smile', 'grin']); def.emblem = pick(['stripe', 'circle', 'diamond', false]); }
   const c = new Character(def, { team: o.team || (def.friendly ? 'civ' : 'enemy'), pos, hp: o.hp || def.hp });
   c.brain = def.ai; c.aggro = o.aggro ?? 16; c.atkT = rnd(0.5, 1.5); c.home = pos.clone(); c.shieldUp = !!def.shield;

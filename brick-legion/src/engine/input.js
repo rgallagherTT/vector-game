@@ -35,7 +35,9 @@ export function initInput(el) {
   addEventListener('keydown', e => { if (e.code === 'Tab' || e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault(); keys.add(e.code); tapped.add(e.code); lastDevice = 'kb'; });
   addEventListener('keyup', e => keys.delete(e.code));
   addEventListener('blur', () => keys.clear());
-  el.addEventListener('mousedown', e => { mouse.b[e.button] = true; el.focus(); });
+  el.addEventListener('mousedown', e => { mouse.b[e.button] = true; el.focus(); if (lockOk() && !document.pointerLockElement) requestLock(); });
+  document.addEventListener('pointerlockchange', () => { const on = !!document.pointerLockElement; const self = selfRelease; selfRelease = false; lockListeners.forEach(f => f(on, self)); });
+  lockEl = el;
   addEventListener('mouseup', e => { mouse.b[e.button] = false; });
   el.addEventListener('contextmenu', e => e.preventDefault());
   addEventListener('mousemove', e => { if (mouse.b[2] || document.pointerLockElement) { mouse.dx += e.movementX; mouse.dy += e.movementY; } });
@@ -83,6 +85,14 @@ export function updateInput(dt) {
   keysPrev.clear(); for (const k of keys) keysPrev.add(k); tapped.clear();
   mouse.dxF = mouse.dx; mouse.dyF = mouse.dy; mouse.dx = 0; mouse.dy = 0;
 }
+// pointer lock: the camera follows the mouse while playing. lockOk() is supplied by main (in gameplay, no menu open)
+let lockEl = null, lockOk = () => false; const lockListeners = [];
+export function setLockCheck(f) { lockOk = f; }
+export function onLockChange(f) { lockListeners.push(f); }
+export function requestLock() { try { const r = lockEl && lockEl.requestPointerLock && lockEl.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) { } }
+let selfRelease = false; // true while a release we asked for is in flight, so only the player's Esc opens the pause menu
+export function releaseLock() { try { if (document.pointerLockElement) { selfRelease = true; document.exitPointerLock(); } } catch (e) { } }
+export const mouseLocked = () => !!document.pointerLockElement;
 export const mouseLook = () => ({ dx: mouse.dxF || 0, dy: mouse.dyF || 0 });
 export function padLook(p) { const gp = navigator.getGamepads ? navigator.getGamepads()[p] : null; return gp ? { x: Math.abs(gp.axes[2] || 0) > 0.2 ? gp.axes[2] : 0, y: Math.abs(gp.axes[3] || 0) > 0.2 ? gp.axes[3] : 0 } : { x: 0, y: 0 }; }
 export const keyDown = c => keys.has(c);
