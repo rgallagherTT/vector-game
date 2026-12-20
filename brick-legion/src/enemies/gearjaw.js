@@ -78,6 +78,7 @@ export function spawnGearjaw(pos, hooks = {}) {
 export function gearjawThink(c, dt) {
   const k = c.ctrl; k.pressed = {}; k.down = {}; k.mx = 0; k.mz = 0;
   if (c.dead) return;
+  if (Math.hypot(c.pos.x, c.pos.z) > 12) { const L = Math.hypot(c.pos.x, c.pos.z); c.vel.x -= c.pos.x / L * dt * 30; c.vel.z -= c.pos.z / L * dt * 30; }
   if (c.shieldDown > 0) { c.shieldDown -= dt; if (c.shieldDown <= 0) { c.kneel = 0; ring(c.pos, 0x6ad0ff, 5, 0.4); } }
   if (c.stun > 0) { c.kneel = Math.max(c.kneel || 0, 0.6); return; } else if (!(c.shieldDown > 0)) c.kneel = Math.max(0, (c.kneel || 0) - dt * 2);
   // phase transitions

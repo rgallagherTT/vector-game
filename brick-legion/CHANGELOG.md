@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0
+- Boss fights can no longer stall: while a boss is shielded the objective arrow points at the nearest arena gate and says which hero opens it; if no gate is used for ~25 s the shield flickers off by itself. Bosses that fall off the arena climb back to the middle instead of vanishing. Titans stay inside the arena.
+- Better fights: dodge roll (C / Numpad . / R3) with invulnerability frames and a "Perfect dodge!" stagger; minions take turns (max 2 winding up on one hero, the rest circle); every minion wind-up shows a red warning ring; light hits stagger troopers mid-swing.
+- New minions: Brick Bomber (lobs TNT at a marked circle) and Rammer (telegraphed charge, gets dizzy if it hits a wall). Mixed into Chapters 2–6.
+- Titans get dizzy after a charge: 2 s of double damage. Enemy waves drop in from above with landing rings.
+
 ## 1.1.0
 - Story is complete: Chapters 2–6 (The Frozen, Jungle, Sky, Desert and Last Keystone), 15 new levels plus 5 titan bosses (FROSTBYTE, THORNMAW, SQUALLWING, DUSTKING, THE UNMAKER). Each level has 10 mini-kits, True Hero and Free Play.
 - Data-driven level generator (`src/levels/chapters.js`) + themes (`src/data/themes.js`); titan boss brain (`src/enemies/titan.js`) with slam, volley, charge, gust, summon, teleport and unbuild moves and gate-dropped shield phases.
