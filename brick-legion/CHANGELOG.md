@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0
+- Story is complete: Chapters 2–6 (The Frozen, Jungle, Sky, Desert and Last Keystone), 15 new levels plus 5 titan bosses (FROSTBYTE, THORNMAW, SQUALLWING, DUSTKING, THE UNMAKER). Each level has 10 mini-kits, True Hero and Free Play.
+- Data-driven level generator (`src/levels/chapters.js`) + themes (`src/data/themes.js`); titan boss brain (`src/enemies/titan.js`) with slam, volley, charge, gust, summon, teleport and unbuild moves and gate-dropped shield phases.
+- Story menu: chapter list, chapters unlock after the previous boss, Keystone counter.
+- Mouse-look camera with pointer lock (click to capture, Esc to release); mouse sensitivity + invert-Y settings; powers aim where the camera looks.
+- Heroic hero proportions: V-taper chest, broader shoulders with deltoids, longer legs, heroic idle and run, capes on more heroes. Minions and citizens keep normal proportions.
+- Brickport is about 4× bigger: 54 city blocks in five districts (core, skyline, suburbs, docklands, foundry), Brickport Spire, Big Wheel, Lighthouse, two traffic loops, more citizens, 5 more Gold Bricks.
+- City map (M) with fast travel to every station, landmark and district.
+- Fixes: the pause menu no longer pops up when the game itself releases the mouse; far stations and citizens are culled to keep draw calls down.
+
 ## 1.0.0
 - M0: architecture audit of the earlier sandbox game; reusable parts identified.
 - M1: modular ES-module engine (renderer, input, audio, physics, pools, fx).

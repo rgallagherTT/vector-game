@@ -58,12 +58,28 @@ test('heavy destruction: debris pool caps and fps is logged', async ({ page }) =
 test('menus: shop, squad, settings, versus setup open and close', async ({ page }) => {
   const errors = await boot(page);
   await page.evaluate(() => BL.H.play()); await wait(1500);
-  for (const m of ['shop', 'squad', 'create', 'settings', 'story', 'versus']) {
+  for (const m of ['shop', 'squad', 'create', 'settings', 'story', 'versus', 'map']) {
     await page.evaluate(m => BL.show(m, {}), m); await wait(150);
     await expect(page.locator('.menu')).toBeVisible();
     await page.keyboard.press('Escape'); await wait(150);
   }
   await page.keyboard.press('Escape'); await wait(200);
   expect(await page.evaluate(() => BL.state().screen)).toBe('pause');
+  expect(errors).toEqual([]);
+});
+
+
+test('chapters 2-6: generated level plays through, titan boss phases and gates', async ({ page }) => {
+  const errors = await boot(page);
+  await page.evaluate(() => BL.H.story('c3l2', true, ['tempest', 'bramble', 'starjack'])); await frames(page, 10);
+  const lv = await page.evaluate(() => ({ s: BL.state(), n: BL.G.level.objectives.length, gates: BL.G.level.doors.map(d => d.type) }));
+  expect(lv.s.mode).toBe('story'); expect(lv.n).toBeGreaterThanOrEqual(10); expect(lv.gates).toEqual(['electric', 'terminal', 'handle']);
+  await page.evaluate(async () => { const L = BL.G.level; for (let i = 0; i < 14 && !L.done; i++) { L.nextObjective(); await new Promise(r => setTimeout(r, 60)); } });
+  await frames(page, 5); expect(await page.evaluate(() => BL.G.level.done)).toBe(true);
+  await page.evaluate(() => BL.H.story('c6boss', true, ['arclight', 'mauler', 'tempest'])); await frames(page, 10);
+  const b = await page.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)); const B = BL.G.level.boss; const o = { name: B.def.name };
+    B.hp = Math.floor(B.maxHp * 0.6); await w(1500); o.p2 = B.bossPhase; o.blocked = B.armor({}, null) === false;
+    B.dropShield(5); o.open = B.armor({}, null) === true; B.hp = 1; B.shieldDown = 0; await w(1500); o.p3 = B.bossPhase; return o; });
+  expect(b).toEqual({ name: 'THE UNMAKER', p2: 2, blocked: true, open: true, p3: 3 });
   expect(errors).toEqual([]);
 });

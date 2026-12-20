@@ -8,6 +8,7 @@ import { clearGates, updateGates, gates } from '../world/gates.js';
 import { Squad } from '../heroes/squad.js';
 import { enemyThink, updateTurrets, clearTurrets } from '../enemies/ai.js';
 import { gearjawThink } from '../enemies/gearjaw.js';
+import { titanThink } from '../enemies/titan.js';
 import { updateProjectiles, clearProjectiles, hostile } from '../combat/combat.js';
 import { updateCarried } from '../combat/powers.js';
 import { updateCameras, camYaw, resetCams, camState } from '../camera/camera.js';
@@ -72,7 +73,7 @@ export class Runner {
     this.time += dt;
     this.playerCtrl(); this.handleSwaps();
     if (this.squad) this.squad.update(dt);
-    for (const c of G.chars) { if (c.brain === 'gearjaw') gearjawThink(c, dt); else if (c.brain && !c.isPlayer) enemyThink(c, dt); else if (c.cpu) c.cpu(dt); }
+    for (const c of G.chars) { if (c.brain === 'gearjaw') gearjawThink(c, dt); else if (c.brain === 'titan') titanThink(c, dt); else if (c.brain && !c.isPlayer) enemyThink(c, dt); else if (c.cpu) c.cpu(dt); }
     for (const c of [...G.chars]) { c.update(dt); }
     for (let i = G.chars.length - 1; i >= 0; i--) if (G.chars[i].gone) G.chars[i].destroy();
     this.enemies = this.enemies.filter(e => !e.removed);

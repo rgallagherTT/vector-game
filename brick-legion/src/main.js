@@ -46,13 +46,13 @@ initUI(H);
 // mouse look: clicking the game (or starting a mode from a menu) captures the pointer; losing it pauses
 const inPlay = () => G.mode === 'hub' || G.mode === 'story' || G.mode === 'versus';
 setLockCheck(() => inPlay() && !currentScreen() && !(G.level && G.level.cutscene));
-onLockChange(on => { if (!on && inPlay() && !currentScreen() && !G.level?.done) show('pause'); });
+onLockChange((on, self) => { if (!on && !self && inPlay() && !currentScreen() && !G.level?.done) show('pause'); });
 for (const k of ['play', 'toHub', 'story', 'restart', 'versus', 'rematch', 'setSquad']) { const f = H[k]; H[k] = (...a) => { const r = f(...a); if (G.save.settings.touch !== 'on') requestLock(); return r; }; }
 H.lock = requestLock;
 toTitle();
 
 // distance cull for background townsfolk (each figure is ~25 draw calls)
-function cullFolk(cam) { for (const c of G.chars) if (c.friendly && !c.dead && c.rig) c.rig.root.visible = c.pos.distanceToSquared(cam.position) < 48 * 48; }
+function cullFolk(cam) { for (const c of G.chars) if (c.friendly && !c.dead && c.rig) c.rig.root.visible = c.pos.distanceToSquared(cam.position) < 40 * 40; }
 
 // ---------------- frame loop ----------------
 let last = performance.now(), fpsAcc = 0, fpsN = 0, titleT = 0;

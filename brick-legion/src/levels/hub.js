@@ -13,6 +13,8 @@ import { plastic } from '../figures/materials.js';
 import { writeSave } from '../save/save.js';
 import { CHEATS } from '../data/unlocks.js';
 import * as audio from '../engine/audio.js';
+import { keyPressed } from '../engine/input.js';
+import { resetCams } from '../camera/camera.js';
 
 export const BLOCKS = { harbour: [-56, -30], downtown: [0, -30], rooftops: [56, -30], park: [-56, 30], lab: [0, 30], stadium: [56, 30] };
 const ROAD = 0x55585e, WALK = 0xc4b9a6;
@@ -161,7 +163,7 @@ export class Hub extends Runner {
   }
   addContent() {
     const B = BLOCKS;
-    this.portal(V3(B.lab[0] - 8, 0, B.lab[1] + 4), 0x9a5aff, 'Story: Chapter 1', () => emit('openMenu', 'story'));
+    this.portal(V3(B.lab[0] - 8, 0, B.lab[1] + 4), 0x9a5aff, 'Story: The Six Keystones', () => emit('openMenu', 'story'));
     this.portal(V3(B.stadium[0] - 26, 0, B.stadium[1]), 0xff5a3c, 'Arena Versus', () => emit('openMenu', 'versus'));
     this.station(V3(B.downtown[0] + 7, 0, B.downtown[1] + 5), 'Hero Shop', () => emit('openMenu', 'shop'), 0xffc21a);
     this.station(V3(B.lab[0] + 8, 0, B.lab[1] + 2), 'Create-a-Hero', () => emit('openMenu', 'create'), 0x3ad0ff);
@@ -244,7 +246,22 @@ export class Hub extends Runner {
     for (const d of kit.dyn) if (d.kind === 'red' && d.alive) for (const pl of G.players) if (pl.char && pl.char.pos.distanceTo(d.pos) < 1.8) { d.alive = false; d.mesh.visible = false; G.save.foundCheats.push(d.cheat.id); writeSave(G.save); audio.gold(); emit('toast', { text: 'RED BRICK!', big: true, sub: `${d.cheat.name} can now be bought in the Hero Shop` }); }
     if (this.race) this.updateRace(dt);
     if (this.mission) this.updateMission(dt);
+    if (keyPressed('KeyM') && !this.race && !this.mission) emit('openMenu', 'map');
+    // far stations cost draw calls: hide them past 120 m
+    const cam = G.cam; if (cam) for (const s of this.stations) s.g.visible = s.g.position.distanceToSquared(cam.position) < 120 * 120;
     this.updateObjectives(dt);
+  }
+  // ---- city map + fast travel ----
+  mapData() {
+    const pois = this.stations.filter(s => !s.mission || !G.save.missions[s.mission.id]).map(s => ({ label: s.label, x: s.pos.x, z: s.pos.z + 3, color: '#' + s.beam.material.color.getHexString() }));
+    pois.push({ label: 'Brickport Spire', x: 0, z: -120, color: '#c8ccd2' }, { label: 'Big Wheel', x: 0, z: 120, color: '#f2c12e' }, { label: 'Lighthouse', x: -236, z: 0, color: '#d23b3b' },
+      { label: 'Skyline District', x: 112, z: -120, color: '#5a8ad0' }, { label: 'Suburbs', x: -112, z: 120, color: '#3aa856' }, { label: 'Docklands', x: -196, z: -60, color: '#2f74d0' }, { label: 'Foundry', x: 196, z: 60, color: '#e8572a' });
+    const p = G.players[0]?.char; return { pois, me: p ? { x: p.pos.x, z: p.pos.z, yaw: p.yaw } : null, city: CITY };
+  }
+  travel(x, z) {
+    if (this.race || this.mission || !this.squad) return; const pos = V3(x, 0.2, z);
+    this.squad.members.forEach((m, i) => { ring(m.pos, 0x9be04a, 1.5, 0.3); m.pos.set(pos.x + (i - 1) * 1.6, pos.y, pos.z); m.vel.set(0, 0, 0); m.safePos.copy(m.pos); ring(m.pos, 0x9be04a, 2, 0.4); });
+    resetCams(Math.PI, pos); audio.whoosh(0.6, 1.6); emit('toast', { text: 'Fast travel' });
   }
   updateTraffic(dt) {
     const seg0 = (L, u) => { const n = L.length, f = (u % 1) * n, i = Math.floor(f), t = f - i; const a = L[i], b = L[(i + 1) % n]; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, Math.atan2(b[0] - a[0], b[1] - a[1])]; };

@@ -36,7 +36,7 @@ export function initInput(el) {
   addEventListener('keyup', e => keys.delete(e.code));
   addEventListener('blur', () => keys.clear());
   el.addEventListener('mousedown', e => { mouse.b[e.button] = true; el.focus(); if (lockOk() && !document.pointerLockElement) requestLock(); });
-  document.addEventListener('pointerlockchange', () => { const on = !!document.pointerLockElement; lockListeners.forEach(f => f(on)); });
+  document.addEventListener('pointerlockchange', () => { const on = !!document.pointerLockElement; const self = selfRelease; selfRelease = false; lockListeners.forEach(f => f(on, self)); });
   lockEl = el;
   addEventListener('mouseup', e => { mouse.b[e.button] = false; });
   el.addEventListener('contextmenu', e => e.preventDefault());
@@ -90,7 +90,8 @@ let lockEl = null, lockOk = () => false; const lockListeners = [];
 export function setLockCheck(f) { lockOk = f; }
 export function onLockChange(f) { lockListeners.push(f); }
 export function requestLock() { try { const r = lockEl && lockEl.requestPointerLock && lockEl.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) { } }
-export function releaseLock() { try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) { } }
+let selfRelease = false; // true while a release we asked for is in flight, so only the player's Esc opens the pause menu
+export function releaseLock() { try { if (document.pointerLockElement) { selfRelease = true; document.exitPointerLock(); } } catch (e) { } }
 export const mouseLocked = () => !!document.pointerLockElement;
 export const mouseLook = () => ({ dx: mouse.dxF || 0, dy: mouse.dyF || 0 });
 export function padLook(p) { const gp = navigator.getGamepads ? navigator.getGamepads()[p] : null; return gp ? { x: Math.abs(gp.axes[2] || 0) > 0.2 ? gp.axes[2] : 0, y: Math.abs(gp.axes[3] || 0) > 0.2 ? gp.axes[3] : 0 } : { x: 0, y: 0 }; }
