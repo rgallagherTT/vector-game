@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Brick Legion</title>
+<meta name="theme-color" content="#ffcf3a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#f3e1b8;touch-action:none}
+  #app{position:fixed;inset:0}
+  #app canvas{display:block;width:100%;height:100%;outline:none}
+  #boot{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font:900 34px ui-rounded,system-ui,sans-serif;color:#2b2118;background:#f3e1b8;z-index:5;transition:opacity .4s}
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="app"></div>
+<div id="boot">Building bricks…</div>
+<script type="module">
+  import('./src/main.js').then(() => { const b = document.getElementById('boot'); b.style.opacity = 0; setTimeout(() => b.remove(), 450); })
+    .catch(e => { document.getElementById('boot').textContent = 'Could not start: ' + e.message; console.error(e); });
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>

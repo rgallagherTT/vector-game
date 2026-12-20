@@ -1,0 +1,2 @@
+{ "name": "Brick Legion", "short_name": "Brick Legion", "start_url": "./", "display": "fullscreen", "orientation": "landscape",
+  "background_color": "#f3e1b8", "theme_color": "#ffcf3a", "icons": [{ "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }] }
